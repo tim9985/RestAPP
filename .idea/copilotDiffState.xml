@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="CopilotDiffPersistence">
+    <option name="pendingDiffs">
+      <map>
+        <entry key="$PROJECT_DIR$/build.gradle.kts">
+          <value>
+            <PendingDiffInfo>
+              <option name="filePath" value="$PROJECT_DIR$/build.gradle.kts" />
+              <option name="originalContent" value="plugins {&#10;    id(&quot;java&quot;)&#10;}&#10;&#10;group = &quot;org.example&quot;&#10;version = &quot;1.0-SNAPSHOT&quot;&#10;&#10;repositories {&#10;    mavenCentral()&#10;}&#10;&#10;dependencies {&#10;    testImplementation(platform(&quot;org.junit:junit-bom:5.10.0&quot;))&#10;    testImplementation(&quot;org.junit.jupiter:junit-jupiter&quot;)&#10;    testRuntimeOnly(&quot;org.junit.platform:junit-platform-launcher&quot;)&#10;}&#10;&#10;tasks.test {&#10;    useJUnitPlatform()&#10;}" />
+              <option name="updatedContent" value="plugins {&#10;    id(&quot;java&quot;)&#10;}&#10;&#10;group = &quot;org.example&quot;&#10;version = &quot;1.0-SNAPSHOT&quot;&#10;&#10;repositories {&#10;    mavenCentral()&#10;}&#10;&#10;dependencies {&#10;    testImplementation(platform(&quot;org.junit:junit-bom:5.10.0&quot;))&#10;    testImplementation(&quot;org.junit.jupiter:junit-jupiter&quot;)&#10;    testRuntimeOnly(&quot;org.junit.platform:junit-platform-launcher&quot;)&#10;}&#10;&#10;tasks.withType&lt;JavaCompile&gt; {&#10;    options.encoding = &quot;UTF-8&quot;&#10;}&#10;&#10;tasks.withType&lt;JavaExec&gt; {&#10;    systemProperty(&quot;file.encoding&quot;, &quot;UTF-8&quot;)&#10;    systemProperty(&quot;sun.stdout.encoding&quot;, &quot;UTF-8&quot;)&#10;    systemProperty(&quot;sun.stderr.encoding&quot;, &quot;UTF-8&quot;)&#10;    systemProperty(&quot;console.encoding&quot;, &quot;UTF-8&quot;)&#10;}&#10;&#10;tasks.register&lt;JavaExec&gt;(&quot;runClient&quot;) {&#10;    group = &quot;application&quot;&#10;    description = &quot;Run the client application&quot;&#10;    mainClass.set(&quot;org.example.client&quot;)&#10;    classpath = sourceSets[&quot;main&quot;].runtimeClasspath&#10;    standardInput = System.`in`&#10;    systemProperty(&quot;file.encoding&quot;, &quot;UTF-8&quot;)&#10;    systemProperty(&quot;sun.stdout.encoding&quot;, &quot;UTF-8&quot;)&#10;    systemProperty(&quot;sun.stderr.encoding&quot;, &quot;UTF-8&quot;)&#10;}&#10;&#10;tasks.test {&#10;    useJUnitPlatform()&#10;}" />
+            </PendingDiffInfo>
+          </value>
+        </entry>
+      </map>
+    </option>
+  </component>
+</project>
