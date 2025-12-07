@@ -101,6 +101,8 @@ public class MiddleServer {
                             // 내용에 따라 적절한 서비스로 라우팅
                             if (genData.contains("ORDER_LIST")) {
                                 genRes = dispatcher.handleOrderHistory(genData);
+                            } else if (genData.contains("ORDER_CANCEL")) {
+                                genRes = dispatcher.handleOrderCancel(genData);
                             } else if (genData.contains("COUPON_LIST")) {
                                 genRes = dispatcher.handleCouponBalance(genData);
                             } else if (genData.contains("COUPON_BUY")) {

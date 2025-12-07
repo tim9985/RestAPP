@@ -43,6 +43,28 @@ public class AdminService {
 
                     return "SUCCESS: 메뉴 등록 완료 ID:" + menuId;
 
+                case "UPDATE":
+                    // UPDATE|메뉴ID|식당ID|시간대|날짜|메뉴명|기본가|학생가|교직원가|학기
+                    if (parts.length < 10) return "Error: 수정 데이터 부족 (10개 필요, " + parts.length + "개 받음)";
+                    String updMenuId = parts[1], updRestId = parts[2], updTime = parts[3], updDate = parts[4];
+                    String updName = parts[5], updBaseP = parts[6], updStuP = parts[7], updFacP = parts[8], updSemester = parts[9];
+
+                    // 1. Menu 테이블 업데이트
+                    dbManager.executeQuery(String.format(
+                            "UPDATE Menu SET menu_name = '%s' WHERE menu_id = %s", updName, updMenuId));
+
+                    // 2. Price 테이블 업데이트
+                    dbManager.executeQuery(String.format(
+                            "UPDATE Price SET restaurant_id = %s, base_price = %s, student_price = %s, professor_price = %s, semester = '%s' " +
+                            "WHERE menu_id = %s", updRestId, updBaseP, updStuP, updFacP, updSemester, updMenuId));
+
+                    // 3. MenuSchedule 테이블 업데이트
+                    dbManager.executeQuery(String.format(
+                            "UPDATE MenuSchedule SET restaurant_id = %s, serving_date = '%s', meal_time = '%s' " +
+                            "WHERE menu_id = %s", updRestId, updDate, updTime, updMenuId));
+
+                    return "SUCCESS: 메뉴 수정 완료 ID:" + updMenuId;
+
                 case "UPLOAD":
                     // CSV 업로드: UPLOAD|식당ID|CSV데이터
                     if (parts.length < 3) return "Error: CSV 데이터 부족";
@@ -74,25 +96,39 @@ public class AdminService {
         }
     }
 
-    // CSV 업로드: 시간,날짜,메뉴명,기본가,학생가,교직원가,학기 (여러 줄은 ; 로 구분)
+    // CSV 업로드: 시간,날짜,메뉴명,기본가,학생가,교직원가,학기
+    // 여러 줄은 세미콜론(;) 또는 줄바꿈(\n)으로 구분
     private String handleCsvUpload(String restId, String csvData) throws SQLException {
-        String[] rows = csvData.split(";");
+        // 줄바꿈을 세미콜론으로 변환하여 통합 처리
+        String normalizedData = csvData.replace("\r\n", ";").replace("\n", ";");
+        String[] rows = normalizedData.split(";");
         int successCount = 0;
         StringBuilder errors = new StringBuilder();
 
         for (String row : rows) {
-            String[] cols = row.trim().split(",");
+            String trimmedRow = row.trim();
+
+            // 빈 줄 건너뛰기
+            if (trimmedRow.isEmpty()) continue;
+
+            // 헤더 줄 건너뛰기 (시간,날짜 또는 time,date로 시작하면)
+            if (trimmedRow.toLowerCase().startsWith("시간") || trimmedRow.toLowerCase().startsWith("time")) {
+                continue;
+            }
+
+            String[] cols = trimmedRow.split(",");
             if (cols.length < 7) {
-                errors.append("데이터 부족: ").append(row).append("\n");
+                errors.append("데이터 부족: ").append(trimmedRow).append("\n");
                 continue;
             }
             try {
                 String time = cols[0].trim();
                 String date = cols[1].trim();
                 String menuName = cols[2].trim();
-                String basePrice = cols[3].trim();
-                String studentPrice = cols[4].trim();
-                String profPrice = cols[5].trim();
+                // 소수점 제거 (5000.00 -> 5000)
+                String basePrice = cols[3].trim().split("\\.")[0];
+                String studentPrice = cols[4].trim().split("\\.")[0];
+                String profPrice = cols[5].trim().split("\\.")[0];
                 String semester = cols[6].trim();
 
                 int menuId = dbManager.executeInsertAndGetId(

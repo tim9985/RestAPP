@@ -32,6 +32,7 @@ public class RequestDispatcher {
     public String handlePayment(String data) { return orderService.handlePayment(data); }
     public String handleOrderHistory(String data) { return orderService.handleOrderHistory(data); }
     public String handlePaymentHistory(String data) { return orderService.handlePaymentHistory(data); }
+    public String handleOrderCancel(String data) { return orderService.cancelOrder(data); }
 
     // --- 4. 관리자 ---
     public String getAdminGuide() { return adminService.getAdminGuide(); }

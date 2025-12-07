@@ -231,5 +231,37 @@ public class OrderService {
             return "Error: " + e.getMessage();
         }
     }
+
+    // ============================================================
+    // 4. 주문 취소
+    // ============================================================
+    public String cancelOrder(String data) {
+        try {
+            Map<String, String> params = ServiceUtils.parseData(data);
+            String orderId = params.get("ORDER");
+            if (orderId == null) return "Error: ORDER ID 필요";
+
+            // 주문 상태 확인
+            String checkQuery = "SELECT order_status FROM `Order` WHERE order_id = " + orderId;
+            String result = dbManager.executeQuery(checkQuery);
+            String[] lines = result.trim().split("\n");
+            if (lines.length < 2) return "Error: 주문을 찾을 수 없습니다.";
+
+            String status = lines[1].trim();
+            if ("completed".equalsIgnoreCase(status)) {
+                return "Error: 이미 완료된 주문은 취소할 수 없습니다.";
+            }
+
+            // 주문 취소 (상태 변경)
+            dbManager.executeQuery("UPDATE `Order` SET order_status = 'cancelled' WHERE order_id = " + orderId);
+
+            // OrderItem 삭제 (선택적)
+            dbManager.executeQuery("DELETE FROM OrderItem WHERE order_id = " + orderId);
+
+            return "SUCCESS: 주문 취소 완료 ORDER_ID:" + orderId;
+        } catch (SQLException e) {
+            return "Error: " + e.getMessage();
+        }
+    }
 }
 
