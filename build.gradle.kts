@@ -13,6 +13,11 @@ dependencies {
     testImplementation(platform("org.junit:junit-bom:5.10.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+
+    runtimeOnly("com.mysql:mysql-connector-j:8.0.33")
+
+    // Apache Commons DBCP2 의존성 추가
+    implementation("org.apache.commons:commons-dbcp2:2.9.0")
 }
 
 tasks.withType<JavaCompile> {
@@ -36,4 +41,3 @@ tasks.register<JavaExec>("runClient") {
     systemProperty("sun.stdout.encoding", "UTF-8")
     systemProperty("sun.stderr.encoding", "UTF-8")
 }
-

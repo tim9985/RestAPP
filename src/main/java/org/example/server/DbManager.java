@@ -1,21 +1,33 @@
 package org.example.server;
 
+import org.apache.commons.dbcp2.BasicDataSource;
 import java.sql.*;
 import java.util.stream.IntStream;
 
 public class DbManager {
-    // DB 환경 설정
     private static final String DB_URL = "jdbc:mysql://172.30.82.145:3306/cafeteria_db?characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true";
     private static final String DB_USER = "app_user";
     private static final String DB_PASS = "rest";
+    
+    private static BasicDataSource ds = new BasicDataSource();
 
     static {
         try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-        } catch (ClassNotFoundException e) {
-            System.err.println("Fatal Error: JDBC Driver not found.");
-            throw new RuntimeException("JDBC Driver initialization failed.", e);
+            ds.setDriverClassName("com.mysql.cj.jdbc.Driver");
+            ds.setUrl(DB_URL);
+            ds.setUsername(DB_USER);
+            ds.setPassword(DB_PASS);
+            ds.setMinIdle(5);
+            ds.setMaxIdle(10);
+            ds.setMaxOpenPreparedStatements(100);
+        } catch (Exception e) {
+            System.err.println("Fatal Error: DBCP2 DataSource initialization failed.");
+            throw new RuntimeException("DBCP2 DataSource initialization failed.", e);
         }
+    }
+
+    private Connection getConnection() throws SQLException {
+        return ds.getConnection();
     }
 
     public String executeQuery(String query) throws SQLException {
@@ -23,7 +35,7 @@ public class DbManager {
         Statement stmt = null;
         ResultSet rs = null;
         try {
-            conn = DriverManager.getConnection(DB_URL, DB_USER, DB_PASS);
+            conn = getConnection();
             stmt = conn.createStatement();
             if (query.toUpperCase().trim().startsWith("SELECT")) {
                 rs = stmt.executeQuery(query);
@@ -42,7 +54,7 @@ public class DbManager {
         Statement stmt = null;
         ResultSet rs = null;
         try {
-            conn = DriverManager.getConnection(DB_URL, DB_USER, DB_PASS);
+            conn = getConnection();
             stmt = conn.createStatement();
             stmt.executeUpdate(query, Statement.RETURN_GENERATED_KEYS);
             rs = stmt.getGeneratedKeys();
@@ -50,6 +62,81 @@ public class DbManager {
             return -1;
         } finally {
             closeResources(conn, stmt, rs);
+        }
+    }
+
+    public void executeBlobInsert(String sql, int menuId, byte[] imgData) throws SQLException {
+        Connection conn = null;
+        PreparedStatement pstmt = null;
+        try {
+            conn = getConnection();
+            pstmt = conn.prepareStatement(sql);
+            pstmt.setInt(1, menuId);
+            pstmt.setBytes(2, imgData);
+            pstmt.executeUpdate();
+        } finally {
+            closeResources(conn, pstmt, null);
+        }
+    }
+
+    public byte[] executeBlobQuery(String query) throws SQLException {
+        Connection conn = null;
+        Statement stmt = null;
+        ResultSet rs = null;
+        try {
+            conn = getConnection();
+            stmt = conn.createStatement();
+            rs = stmt.executeQuery(query);
+            if (rs.next()) {
+                return rs.getBytes(1);
+            }
+            return null;
+        } finally {
+            closeResources(conn, stmt, rs);
+        }
+    }
+
+    public int findOrInsertMenuItem(String itemName, String category) throws SQLException {
+        Connection conn = null;
+        PreparedStatement pstmt = null;
+        ResultSet rs = null;
+        try {
+            conn = getConnection();
+            pstmt = conn.prepareStatement("SELECT item_id FROM MenuItem WHERE item_name = ?");
+            pstmt.setString(1, itemName);
+            rs = pstmt.executeQuery();
+
+            if (rs.next()) {
+                return rs.getInt("item_id");
+            } else {
+                rs.close();
+                pstmt.close();
+                pstmt = conn.prepareStatement("INSERT INTO MenuItem (item_name, category) VALUES (?, ?)", Statement.RETURN_GENERATED_KEYS);
+                pstmt.setString(1, itemName);
+                pstmt.setString(2, category);
+                pstmt.executeUpdate();
+                rs = pstmt.getGeneratedKeys();
+                if (rs.next()) {
+                    return rs.getInt(1);
+                }
+            }
+            return -1;
+        } finally {
+            closeResources(conn, pstmt, rs);
+        }
+    }
+
+    public void linkMenuItemToMenu(int menuId, int menuItemId) throws SQLException {
+        Connection conn = null;
+        PreparedStatement pstmt = null;
+        try {
+            conn = getConnection();
+            pstmt = conn.prepareStatement("INSERT INTO MenuComposition (menu_id, item_id) VALUES (?, ?)");
+            pstmt.setInt(1, menuId);
+            pstmt.setInt(2, menuItemId);
+            pstmt.executeUpdate();
+        } finally {
+            closeResources(conn, pstmt, null);
         }
     }
 
@@ -62,7 +149,7 @@ public class DbManager {
         System.out.println("\n🔍 [로그인 정밀 분석] ID: " + id);
 
         try {
-            conn = DriverManager.getConnection(DB_URL, DB_USER, DB_PASS);
+            conn = getConnection();
             pstmt = conn.prepareStatement(checkQuery);
             pstmt.setString(1, id);
             rs = pstmt.executeQuery();
@@ -78,8 +165,9 @@ public class DbManager {
                 if (dbPwdRaw.equals(pwd)) {
                     System.out.println("   ✅ 정확히 일치함.");
                     return (userType != null) ? userType.toUpperCase() : "STUDENT";
-                } else if (dbPwdTrim.equals(pwd)) {
-                    System.out.println("   ⚠️ 길이 불일치 -> 공백 제거 후 일치함!");
+                }
+                else if (dbPwdTrim.equals(pwd)) {
+                    System.out.println("   ⚠️ 길이 불일치 -> 공백 제거 후 일치함! (DB 데이터에 공백 있음)");
                     return (userType != null) ? userType.toUpperCase() : "STUDENT";
                 } else {
                     System.out.println("   ❌ 비밀번호 완전 불일치.");
@@ -122,4 +210,3 @@ public class DbManager {
         } catch (SQLException e) {}
     }
 }
-

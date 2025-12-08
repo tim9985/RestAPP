@@ -9,8 +9,7 @@ import java.util.Set;
 
 public class ClientApp {
 
-    // [설정] 서버 주소
-    private static final String MIDDLE_SERVER_HOST = "172.30.95.179";
+    private static final String MIDDLE_SERVER_HOST = "172.30.82.145";
     private static final int MIDDLE_SERVER_PORT = 6000;
 
     private static Socket cliSocket = null;
@@ -21,21 +20,19 @@ public class ClientApp {
     private static String authToken = null;
     private static String userRole = null;
 
-    // State
     private static int menuState = 0;
 
     private static String currentAdminAction = null;
     private static String tempOrderId = null;
     private static String tempPayMethod = null;
-    private static String tempRestId, tempMealTime, tempDate, tempMenuName, tempBasePrice, tempStudentPrice, tempProfPrice;
-    private static String tempMenuId;
 
-    // CSV 파일명 저장 변수
+    private static String tempMenuId;
+    private static String tempRestId, tempMealTime, tempDate, tempMenuName, tempBasePrice, tempStudentPrice, tempProfPrice, tempSemester;
     private static String tempCsvFileName = null;
 
     private static Set<String> validMenuIds = new HashSet<>();
 
-    public static void main(String[] args) {
+    public static void main(String args[]) {
         Scanner scanner = new Scanner(System.in);
         connectToServer();
 
@@ -54,7 +51,10 @@ public class ClientApp {
                 else break;
 
                 if (userInput.isEmpty()) continue;
-                if (userInput.equalsIgnoreCase("quit")) break;
+                if (userInput.equalsIgnoreCase("quit")) {
+                    System.out.println("👋 종료합니다.");
+                    break;
+                }
 
                 TlvPacket request = createRequestPacket(userInput, scanner);
 
@@ -100,95 +100,28 @@ public class ClientApp {
         System.out.println();
         if (!isLoggedIn) { System.out.print("🔒 로그인 (ID PWD) > "); return; }
 
-        switch (menuState) {
-            case 0: System.out.print("👤 [" + userRole + "] 1.메뉴조회 2.주문 3.결제확인" + ("ADMIN".equals(userRole) ? " 4.관리자" : " 4.전체내역 5.쿠폰관리") + " > "); break;
-            case 1: System.out.print("📖 [조회] 식당 (1.학생 2.교직원 3.분식) > "); break;
-            case 2: System.out.print("🛒 [주문] 식당 (1.학생 2.교직원 3.분식) > "); break;
-            case 3: System.out.print("📝 [주문] 메뉴ID 수량 (예: 101 2, 0:취소) > "); break;
-            case 4: System.out.print("💳 [결제] 1.카드 2.쿠폰 3.복합 0.주문취소 > "); break;
-            case 5: System.out.print("🎁 [결제] 위 목록에서 쿠폰 ID 입력 (0:뒤로가기) > "); break;
+        if (menuState == 0) {
+            System.out.print("👤 [" + userRole + "] 1.메뉴조회 2.주문 3.결제확인" +
+                    ("ADMIN".equals(userRole) ? " 4.관리자" : " 4.전체내역 5.쿠폰관리") + " > ");
+            return;
+        }
+        if (menuState == 15) {
+            System.out.print("🖼️ 이미지 다운로드할 메뉴 ID 입력 (0: 건너뛰기) > ");
+            return;
+        }
 
-            case 6: System.out.print("🎟️ [쿠폰] 1.내 쿠폰 조회 2.쿠폰 구매 0.뒤로 > "); break;
-            case 61:
-                System.out.println("\n--- 구매할 금액권 선택 ---");
-                System.out.println("1. 3,000원권  2. 5,000원권  3. 10,000원권  4. 30,000원권");
-                System.out.print("🔢 선택 > ");
-                break;
-            case 62: System.out.print("🔢 몇 장 구매하시겠습니까? (숫자) > "); break;
-
-            case 10:
-                System.out.println("\n=== 관리자 메인 ===");
-                System.out.println("1. 메뉴 관리");
-                System.out.println("2. 가격 및 쿠폰 정책");
-                System.out.println("3. 매출 및 통계");
-                System.out.println("0. 나가기");
-                System.out.print("⚙️ 선택 > ");
-                break;
-
-            case 11:
-                System.out.println("\n--- 메뉴 관리 ---");
-                System.out.println("1. 메뉴 등록 (수동)");
-                System.out.println("2. 메뉴 수정");
-                System.out.println("3. 메뉴 삭제");
-                System.out.println("4. CSV 일괄 업로드");
-                System.out.println("5. CSV 다운로드");
-                System.out.println("6. 메뉴 이미지 업로드");
-                System.out.println("0. 뒤로가기");
-                System.out.print("📝 선택 > ");
-                break;
-
-            case 12:
-                System.out.println("\n--- 가격/쿠폰 정책 ---");
-                System.out.println("1. 가격 설정");
-                System.out.println("2. 쿠폰 정책 조회");
-                System.out.println("0. 뒤로가기");
-                System.out.print("💰 선택 > ");
-                break;
-            case 13:
-                System.out.println("\n--- 매출/통계 ---");
-                System.out.println("1. 전체 주문 내역 조회");
-                System.out.println("2. 전체 결제 내역 조회");
-                System.out.println("3. 식당별 매출 현황");
-                System.out.println("4. 식당별 이용자 통계");
-                System.out.println("0. 뒤로가기");
-                System.out.print("📈 선택 > ");
-                break;
-
-            // 메뉴 등록 (50~57)
-            case 50: System.out.print("📝 [등록 1/8] 식당ID (1.학생 2.교직원 3.분식) > "); break;
-            case 51: System.out.print("📝 [등록 2/8] 시간대 (BREAKFAST/LUNCH/DINNER) > "); break;
-            case 52: System.out.print("📝 [등록 3/8] 날짜 (YYYY-MM-DD) > "); break;
-            case 53: System.out.print("📝 [등록 4/8] 메뉴명 > "); break;
-            case 54: System.out.print("📝 [등록 5/8] 기본 가격 > "); break;
-            case 55: System.out.print("📝 [등록 6/8] 학생 가격 > "); break;
-            case 56: System.out.print("📝 [등록 7/8] 교직원 가격 > "); break;
-            case 57: System.out.print("📝 [등록 8/8] 학기 (예: 2025-2) > "); break;
-
-            // 메뉴 수정 (80~88)
-            case 80: System.out.print("✏️ [수정] 수정할 메뉴 ID 입력 > "); break;
-            case 81: System.out.print("✏️ [수정 1/8] 식당ID (1.학생 2.교직원 3.분식) > "); break;
-            case 82: System.out.print("✏️ [수정 2/8] 시간대 (BREAKFAST/LUNCH/DINNER) > "); break;
-            case 83: System.out.print("✏️ [수정 3/8] 날짜 (YYYY-MM-DD) > "); break;
-            case 84: System.out.print("✏️ [수정 4/8] 메뉴명 > "); break;
-            case 85: System.out.print("✏️ [수정 5/8] 기본 가격 > "); break;
-            case 86: System.out.print("✏️ [수정 6/8] 학생 가격 > "); break;
-            case 87: System.out.print("✏️ [수정 7/8] 교직원 가격 > "); break;
-            case 88: System.out.print("✏️ [수정 8/8] 학기 (예: 2025-2) > "); break;
-
-            // 메뉴 삭제
-            case 90: System.out.print("🗑️ [삭제] 삭제할 메뉴 ID 입력 > "); break;
-
-            // CSV
-            case 60: System.out.print("📤 [CSV업로드] 식당 (1~3) > "); break;
-            case 65: System.out.print("📤 [CSV업로드] 데이터/경로 입력 > "); break;
-            case 70: System.out.print("📥 [CSV다운로드] 식당 (1~3) > "); break;
-            case 71: System.out.print("📥 [CSV다운로드] 저장할 파일명 (예: menu.csv) > "); break;
-
-            // 이미지 업로드
-            case 95: System.out.print("🖼️ [이미지업로드] 메뉴 ID 입력 > "); break;
-            case 96: System.out.print("🖼️ [이미지업로드] 이미지 파일 경로 (예: C:/path/image.jpg) > "); break;
-
-            default: System.out.print("입력 > ");
+        try {
+            new TlvPacket(Protocol.TYPE_UI_REQ, String.valueOf(menuState)).send(dos);
+            TlvPacket res = TlvPacket.receive(dis);
+            if (res.type == Protocol.TYPE_UI_RES) {
+                String text = res.getValueAsString();
+                if (text.contains("\n")) System.out.print(text);
+                else System.out.print(text);
+            } else {
+                System.out.print("입력 > ");
+            }
+        } catch (IOException e) {
+            System.out.print("통신 오류 > ");
         }
     }
 
@@ -220,9 +153,28 @@ public class ClientApp {
         else if (menuState == 1 || menuState == 2) {
             String rest = getRestaurantType(input);
             if (rest == null) { if("0".equals(input)) menuState=0; return null; }
-            TlvPacket pkt = new TlvPacket(Protocol.TYPE_MENU_LIST_REQ, String.format("TOKEN:%s RESTAURANT:%s DATE:%s TIME:ALL", authToken, rest, LocalDate.now()));
-            if (menuState == 2) menuState = 3; else menuState = 0;
+
+            String payload = String.format("TOKEN:%s RESTAURANT:%s DATE:%s TIME:ALL", authToken, rest, LocalDate.now().toString());
+            TlvPacket pkt = new TlvPacket(Protocol.TYPE_MENU_LIST_REQ, payload);
+            
+            if (menuState == 1) menuState = 15;
+            else menuState = 3;
+            
             return pkt;
+        }
+        
+        else if (menuState == 15) {
+            if ("0".equals(input)) {
+                menuState = 0;
+                return null;
+            }
+            if (!input.matches("\\d+")) {
+                System.out.println("⚠️ 숫자만 입력하세요.");
+                return null;
+            }
+            tempMenuId = input;
+            menuState = 0;
+            return new TlvPacket(Protocol.TYPE_IMG_DOWN_REQ, "MENU:" + input);
         }
 
         else if (menuState == 3) {
@@ -235,10 +187,21 @@ public class ClientApp {
 
         else if (menuState == 4) {
             switch (input) {
-                case "1": menuState = 0; return new TlvPacket(Protocol.TYPE_PAYMENT_REQ, String.format("TOKEN:%s METHOD:CARD ORDER:%s", authToken, tempOrderId));
-                case "2": tempPayMethod = "COUPON"; menuState = 5; System.out.println("🎫 조회 중..."); return new TlvPacket(Protocol.TYPE_GENERAL_REQ, "COUPON_LIST TOKEN:" + authToken);
-                case "3": tempPayMethod = "MIXED"; menuState = 5; System.out.println("🎫 조회 중..."); return new TlvPacket(Protocol.TYPE_GENERAL_REQ, "COUPON_LIST TOKEN:" + authToken);
-                case "0": menuState = 0; return new TlvPacket(Protocol.TYPE_GENERAL_REQ, "ORDER_CANCEL ORDER:" + tempOrderId);
+                case "1":
+                    menuState = 0;
+                    return new TlvPacket(Protocol.TYPE_PAYMENT_REQ, String.format("TOKEN:%s METHOD:CARD ORDER:%s", authToken, tempOrderId));
+                case "2":
+                    tempPayMethod = "COUPON"; menuState = 5;
+                    System.out.println("🎫 쿠폰 목록 조회 중...");
+                    return new TlvPacket(Protocol.TYPE_GENERAL_REQ, "COUPON_LIST TOKEN:" + authToken);
+                case "3":
+                    tempPayMethod = "MIXED"; menuState = 5;
+                    System.out.println("🎫 쿠폰 목록 조회 중...");
+                    return new TlvPacket(Protocol.TYPE_GENERAL_REQ, "COUPON_LIST TOKEN:" + authToken);
+                case "0":
+                    System.out.println("🔄 취소 중...");
+                    menuState = 0;
+                    return new TlvPacket(Protocol.TYPE_GENERAL_REQ, "ORDER_CANCEL ORDER:" + tempOrderId);
                 default: System.out.println("⚠️ 선택 오류"); return null;
             }
         }
@@ -281,7 +244,7 @@ public class ClientApp {
         else if (menuState == 11) {
             switch(input) {
                 case "1": currentAdminAction="SET"; menuState=50; return null;
-                case "2": currentAdminAction="UPDATE"; menuState=80; return null;
+                case "2": currentAdminAction="UPDATE"; menuState=800; return null;
                 case "3": currentAdminAction="DELETE"; menuState=90; return null;
                 case "4": currentAdminAction="UPLOAD"; menuState=60; return null;
                 case "5": currentAdminAction="GET_CSV"; menuState=70; return null;
@@ -289,140 +252,199 @@ public class ClientApp {
                 case "0": menuState=10; return null;
             }
         }
-        else if (menuState == 12) {
-            if ("0".equals(input)) { menuState = 10; return null; }
-            if("1".equals(input)) return new TlvPacket(Protocol.TYPE_ADMIN_REQ, "ADMIN_PRICE SET");
-            if("2".equals(input)) return new TlvPacket(Protocol.TYPE_ADMIN_COUPON_REQ, "POLICY_CHECK");
+
+        if (menuState == 13) {
+            switch(input) {
+                case "1": menuState = 131; return null;
+                case "2": menuState = 132; return null;
+                case "3":
+                    menuState = 10;
+                    return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "SALES");
+                case "0": menuState = 10; return null;
+            }
+        }
+        if (menuState == 131) {
+            menuState = 10;
+            return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "STATS_BY_MONTH|" + input);
+        }
+        if (menuState == 132) {
+            if (!input.matches("[1-3]")) {
+                System.out.println("⚠️ 1~3 사이의 숫자를 입력하세요.");
+                return null;
+            }
+            menuState = 10;
+            return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "STATS_BY_RESTAURANT|" + input);
+        }
+
+        if (menuState == 800) {
+            if (!input.matches("[1-3]")) { if("0".equals(input)) { menuState=11; return null; } System.out.println("⚠️ 1~3 선택"); return null; }
+            currentAdminAction = "UPDATE_SHOW_LIST";
+            return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, "LIST_BY_REST|" + input);
+        }
+        if (menuState == 80) {
+            if (!input.matches("\\d+")) { System.out.println("⚠️ 숫자만 입력"); return null; }
+            tempMenuId = input;
+            menuState = 89;
             return null;
         }
-        else if (menuState == 13) {
-            if ("0".equals(input)) { menuState = 10; return null; }
-            switch (input) {
-                case "1": return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "ALL_ORDERS");
-                case "2": return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "ALL_PAYMENTS");
-                case "3": return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "SALES_BY_RESTAURANT");
-                case "4": return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "USERS_BY_RESTAURANT");
-                default: return null;
+        if (menuState == 89) {
+            switch(input) {
+                case "1": menuState = 81; return null;
+                case "2": menuState = 840; return null;
+                case "3": menuState = 850; return null;
+                case "4": menuState = 830; return null;
+                case "5": menuState = 820; return null;
+                case "6": menuState = 841; return null;
+                case "0": menuState = 11; return null;
+                default: System.out.println("⚠️ 잘못된 선택"); return null;
             }
         }
 
-        // CSV 업로드
-        else if (menuState == 60) { tempRestId = input; menuState = 65; return null; }
-        else if (menuState == 65) {
+        if (menuState == 841) {
+            menuState = 11;
+            return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, "UPDATE_COMPOSITION|" + tempMenuId + "|" + input);
+        }
+        if (menuState == 840) { menuState=11; return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, "UPDATE_NAME|"+tempMenuId+"|"+input); }
+        if (menuState == 830) { menuState=11; return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, "UPDATE_DATE|"+tempMenuId+"|"+input); }
+        if (menuState == 820) { menuState=11; return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, "UPDATE_TIME|"+tempMenuId+"|"+input.toUpperCase()); }
+
+        if (menuState == 850) { tempBasePrice = input; menuState = 860; return null; }
+        if (menuState == 860) { tempStudentPrice = input; menuState = 870; return null; }
+        if (menuState == 870) {
+            menuState = 11;
+            return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, String.format("UPDATE_PRICE|%s|%s|%s|%s", tempMenuId, tempBasePrice, tempStudentPrice, input));
+        }
+
+        if (menuState >= 81 && menuState <= 881) {
+            if(menuState==88) {
+                tempSemester = input;
+                if ("1".equals(tempRestId) || "2".equals(tempRestId)) {
+                    menuState = 881;
+                    return null;
+                } else {
+                    String payload = String.format("UPDATE|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s",
+                            tempMenuId, tempRestId, tempMealTime, tempDate, tempMenuName,
+                            tempBasePrice, tempStudentPrice, tempProfPrice, tempSemester, " ");
+                    menuState=11;
+                    return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, payload);
+                }
+            }
+            if(menuState==881) {
+                String menuItems = input.isEmpty() ? " " : input;
+                String payload = String.format("UPDATE|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s",
+                        tempMenuId, tempRestId, tempMealTime, tempDate, tempMenuName,
+                        tempBasePrice, tempStudentPrice, tempProfPrice, tempSemester, menuItems);
+                menuState=11;
+                return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, payload);
+            }
+
+            if(menuState==81) { tempRestId=input; menuState=82; return null; }
+            if(menuState==82) { tempMealTime=input; menuState=83; return null; }
+            if(menuState==83) { tempDate=input; menuState=84; return null; }
+            if(menuState==84) { tempMenuName=input; menuState=85; return null; }
+            if(menuState==85) { tempBasePrice=input; menuState=86; return null; }
+            if(menuState==86) { tempStudentPrice=input; menuState=87; return null; }
+            if(menuState==87) { tempProfPrice=input; menuState=88; return null; }
+        }
+
+        if (menuState == 60) { tempRestId = input; menuState = 65; return null; }
+        if (menuState == 65) {
             String csvData = input;
-            if(input.endsWith(".csv") || input.endsWith(".txt")) {
+            if(input.toLowerCase().endsWith(".csv") || input.toLowerCase().endsWith(".txt")) {
                 try {
                     File file = new File(input);
-                    // 파일이 없으면 src/main/java/org/example/ 경로에서 찾기
-                    if (!file.exists()) {
-                        file = new File("src/main/java/org/example/" + input);
-                    }
-                    if (!file.exists()) {
-                        System.out.println("⚠️ 파일을 찾을 수 없습니다: " + input);
-                        System.out.println("   현재 디렉토리: " + new File(".").getAbsolutePath());
-                        return null;
-                    }
-                    csvData = new String(java.nio.file.Files.readAllBytes(file.toPath())).trim();
-                    System.out.println("📄 파일 읽음: " + file.getAbsolutePath());
-                } catch(Exception e) {
-                    System.out.println("⚠️ 파일 읽기 오류: " + e.getMessage());
-                    return null;
-                }
+                    if(!file.exists()) file = new File("src/main/java/org/example/" + input);
+                    if(file.exists()) csvData = new String(java.nio.file.Files.readAllBytes(file.toPath())).trim();
+                    else { System.out.println("⚠️ 파일 없음"); return null; }
+                } catch(Exception e) { System.out.println("⚠️ 파일 오류"); return null; }
             }
             menuState=11; currentAdminAction=null;
             return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, "UPLOAD|" + tempRestId + "|" + csvData);
         }
-        // CSV 다운로드
-        else if (menuState == 70) { tempRestId = input; menuState = 71; return null; }
-        else if (menuState == 71) {
-            tempCsvFileName = input.endsWith(".csv") ? input : input + ".csv";
-            menuState=11; currentAdminAction=null;
+        if (menuState == 70) { tempRestId = input; menuState = 71; return null; }
+        if (menuState == 71) {
+            if (!input.toLowerCase().endsWith(".csv") && !input.toLowerCase().endsWith(".txt")) {
+                input += ".csv"; // 기본 확장자
+            }
+            tempCsvFileName = input;
+            menuState=11;
             return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, "GET_CSV|" + tempRestId);
         }
-
-        // 이미지 업로드 (95~96)
-        else if (menuState == 95) {
-            if (!input.matches("\\d+")) { System.out.println("⚠️ 메뉴 ID는 숫자여야 합니다."); return null; }
+        if (menuState == 90) { if (!input.matches("\\d+")) return null; menuState=11; return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, "DELETE|" + input); }
+        if (menuState == 95) {
+            if (!input.matches("\\d+")) {
+                System.out.println("⚠️ 숫자만 입력하세요.");
+                return null;
+            }
             tempMenuId = input;
             menuState = 96;
             return null;
         }
-        else if (menuState == 96) {
+        if (menuState == 96) {
             try {
                 File file = new File(input);
                 if (!file.exists()) {
-                    System.out.println("⚠️ 파일을 찾을 수 없습니다: " + input);
+                    System.out.println("⚠️ 파일이 존재하지 않습니다: " + file.getAbsolutePath());
+                    menuState = 11;
                     return null;
                 }
-
-                // 이미지 파일 읽기
-                byte[] imageData = java.nio.file.Files.readAllBytes(file.toPath());
-                System.out.println("📷 이미지 읽음: " + file.getName() + " (" + imageData.length + " bytes)");
-
-                // [메뉴ID(4byte)] + [이미지바이너리] 형식으로 전송
-                ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                DataOutputStream dos = new DataOutputStream(baos);
-                dos.writeInt(Integer.parseInt(tempMenuId));
-                dos.write(imageData);
+                byte[] fileData = java.nio.file.Files.readAllBytes(file.toPath());
+                ByteArrayOutputStream byteStream = new ByteArrayOutputStream();
+                DataOutputStream dataStream = new DataOutputStream(byteStream);
+                dataStream.writeInt(Integer.parseInt(tempMenuId));
+                dataStream.write(fileData);
 
                 menuState = 11;
-                currentAdminAction = null;
-                return new TlvPacket(Protocol.TYPE_ADMIN_IMG_UPLOAD, baos.toByteArray());
-            } catch (Exception e) {
-                System.out.println("⚠️ 이미지 업로드 오류: " + e.getMessage());
+                return new TlvPacket(Protocol.TYPE_ADMIN_IMG_UPLOAD, byteStream.toByteArray());
+            } catch(Exception e) {
+                System.out.println("⚠️ 이미지 파일 처리 중 오류: " + e.getMessage());
                 menuState = 11;
                 return null;
             }
         }
 
-        // 메뉴 삭제
-        else if (menuState == 90) {
-            if (!input.matches("\\d+")) { System.out.println("⚠️ ID는 숫자여야 합니다."); return null; }
-            menuState = 11;
-            return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, "DELETE|" + input);
-        }
-
-        // 메뉴 수정 (80~88)
-        else if (menuState >= 80 && menuState <= 88) {
-            if (menuState==80) {
-                if(!input.matches("\\d+")) { System.out.println("⚠️ ID는 숫자"); return null; }
-                tempMenuId=input; menuState=81; return null;
-            }
-            if (menuState==81) { tempRestId=input; menuState=82; return null; }
-            if (menuState==82) { tempMealTime=input; menuState=83; return null; }
-            if (menuState==83) { tempDate=input; menuState=84; return null; }
-            if (menuState==84) { tempMenuName=input; menuState=85; return null; }
-            if (menuState==85) { tempBasePrice=input; menuState=86; return null; }
-            if (menuState==86) { tempStudentPrice=input; menuState=87; return null; }
-            if (menuState==87) { tempProfPrice=input; menuState=88; return null; }
-            if (menuState==88) {
-                String payload = String.format("UPDATE|%s|%s|%s|%s|%s|%s|%s|%s|%s", tempMenuId, tempRestId, tempMealTime, tempDate, tempMenuName, tempBasePrice, tempStudentPrice, tempProfPrice, input);
+        if (menuState >= 50 && menuState <= 58) {
+            if(menuState==58) {
+                String menuItems = input.isEmpty() ? " " : input;
+                String payload = String.format("ADD|%s|%s|%s|%s|%s|%s|%s|%s|%s",
+                        tempRestId, tempMealTime, tempDate, tempMenuName,
+                        tempBasePrice, tempStudentPrice, tempProfPrice, tempSemester,
+                        menuItems);
                 menuState=11;
+                currentAdminAction=null;
                 return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, payload);
             }
+            if(menuState==50) { tempRestId=input; menuState=51; return null; }
+            if(menuState==51) { tempMealTime=input.toLowerCase(); menuState=52; return null; }
+            if(menuState==52) { tempDate=input; menuState=53; return null; }
+            if(menuState==53) { tempMenuName=input; menuState=54; return null; }
+            if(menuState==54) { tempBasePrice=input; menuState=55; return null; }
+            if(menuState==55) { tempStudentPrice=input; menuState=56; return null; }
+            if(menuState==56) { tempProfPrice=input; menuState=57; return null; }
+            if(menuState==57) { tempSemester=input; menuState=58; return null; }
         }
 
-        // 메뉴 등록 (50~57)
-        else if (menuState >= 50 && menuState <= 57) {
-            if (menuState==50) { tempRestId=input; menuState=51; return null; }
-            if (menuState==51) { tempMealTime=input.toLowerCase(); menuState=52; return null; }
-            if (menuState==52) { tempDate=input; menuState=53; return null; }
-            if (menuState==53) { tempMenuName=input; menuState=54; return null; }
-            if (menuState==54) { tempBasePrice=input; menuState=55; return null; }
-            if (menuState==55) { tempStudentPrice=input; menuState=56; return null; }
-            if (menuState==56) { tempProfPrice=input; menuState=57; return null; }
-            if (menuState==57) {
-                String payload = String.format("ADD|%s|%s|%s|%s|%s|%s|%s|%s", tempRestId, tempMealTime, tempDate, tempMenuName, tempBasePrice, tempStudentPrice, tempProfPrice, input);
-                menuState=11; currentAdminAction=null;
-                return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, payload);
-            }
-        }
+        if(menuState==12) { menuState=10; if("1".equals(input)) return new TlvPacket(Protocol.TYPE_ADMIN_REQ, "ADMIN_PRICE SET"); if("2".equals(input)) return new TlvPacket(Protocol.TYPE_ADMIN_COUPON_REQ, "POLICY_CHECK"); return null; }
+
         return null;
     }
 
     private static void processServerResponse(DataInputStream dis) throws IOException {
         TlvPacket res = TlvPacket.receive(dis);
+        
+        if (res.type == Protocol.TYPE_IMG_DOWN_RES) {
+            saveImageFile(res.value);
+            return;
+        }
+
         String msg = res.getValueAsString();
+
+        if ("UPDATE_SHOW_LIST".equals(currentAdminAction) && res.type == Protocol.TYPE_SUCCESS_RES) {
+            System.out.println("\n" + msg);
+            menuState = 80;
+            currentAdminAction = null;
+            return;
+        }
 
         switch (res.type) {
             case Protocol.TYPE_LOGIN_RES:
@@ -442,10 +464,11 @@ public class ClientApp {
 
             case Protocol.TYPE_PAYMENT_RES:
             case Protocol.TYPE_SUCCESS_RES:
-                // CSV 다운로드인지, 일반 성공 메시지인지 확인하여 처리
                 if (tempCsvFileName != null) {
                     saveCsvFile(msg);
-                } else {
+                    tempCsvFileName = null;
+                }
+                else {
                     System.out.println("\n" + msg);
                     if (res.type == Protocol.TYPE_PAYMENT_RES) { menuState=0; tempOrderId=null; tempPayMethod=null; }
                 }
@@ -453,34 +476,48 @@ public class ClientApp {
 
             case Protocol.TYPE_ADMIN_STATS_RES:
             case Protocol.TYPE_GENERAL_RES:
-                System.out.println("\n" + msg);
-                break;
+            case Protocol.TYPE_UI_RES:
+                System.out.println("\n" + msg); break;
 
             case Protocol.TYPE_ERROR:
                 System.out.println("❌ 오류: " + msg);
                 if (menuState == 4 || menuState == 5) { System.out.println("🔄 재결제 선택"); menuState = 4; tempPayMethod = null; }
-                else if (menuState >= 50) menuState = 11;
+                else if (menuState >= 50 || menuState >= 80 || menuState == 800) menuState = 11;
                 else if (menuState >= 2) menuState = 0;
                 break;
         }
     }
 
-    // CSV 파일 저장 헬퍼 메서드
     private static void saveCsvFile(String msg) {
         try {
-            String content = msg.startsWith("[CSV]") ? msg.substring(msg.indexOf("\n") + 1) : msg;
-            File file = new File(tempCsvFileName);
-            try (FileWriter fw = new FileWriter(file)) {
-                fw.write(content);
+            if (msg != null && msg.startsWith("[CSV]")) {
+                String content = msg.substring(msg.indexOf("\n") + 1);
+                File file = new File(tempCsvFileName);
+                try (FileWriter fw = new FileWriter(file)) {
+                    fw.write(content);
+                }
+                System.out.println("✅ 저장 완료: " + file.getAbsolutePath());
+            } else {
+                System.out.println("ℹ️ " + (msg == null || msg.trim().isEmpty() ? "서버로부터 받은 데이터가 없습니다." : msg));
             }
-            System.out.println("\n✅ CSV 파일 저장 완료!");
-            System.out.println("📂 저장 위치: " + file.getAbsolutePath());
-            System.out.println("------------------------------------------------");
         } catch (Exception e) {
-            System.out.println("⚠️ 파일 저장 중 오류 발생: " + e.getMessage());
-        } finally {
-            tempCsvFileName = null;
+            System.out.println("⚠️ 저장 실패: " + e.getMessage());
         }
+    }
+    
+    private static void saveImageFile(byte[] imageData) {
+        if (imageData == null || imageData.length == 0) {
+            System.out.println("❌ 다운로드할 이미지가 없거나, 해당 메뉴에 이미지가 존재하지 않습니다.");
+            return;
+        }
+        String fileName = "downloaded_image_" + tempMenuId + ".jpg";
+        try (FileOutputStream fos = new FileOutputStream(fileName)) {
+            fos.write(imageData);
+            System.out.println("✅ 이미지 저장 완료: " + new File(fileName).getAbsolutePath());
+        } catch (IOException e) {
+            System.out.println("⚠️ 이미지 파일 저장 중 오류 발생: " + e.getMessage());
+        }
+        tempMenuId = null;
     }
 
     private static void extractMenuIds(String msg) {
@@ -500,4 +537,3 @@ public class ClientApp {
         return null;
     }
 }
-

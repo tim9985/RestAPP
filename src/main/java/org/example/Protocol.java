@@ -29,7 +29,7 @@ public class Protocol {
     public static final byte TYPE_ORDER_RES         = (byte) 0x21; // 응답 (Value: 주문 결과 String)
 
     // 1.3 결제 방법 선택 (카드/쿠폰)
-    public static final byte TYPE_PAYMENT_REQ       = (byte) 0x22; // 요청 (Value: 결제 정보 JSON)
+    public static final byte TYPE_PAYMENT_REQ       = (byte) 0x22; // 요청 (Value: 결제 정보 JSON {"orderId":.., "method":..})
     public static final byte TYPE_PAYMENT_RES       = (byte) 0x23; // 응답 (Value: 결제 결과 String)
 
     // 1.4 & 2.6 주문 내역 조회
@@ -40,23 +40,40 @@ public class Protocol {
     public static final byte TYPE_PAY_HIST_REQ      = (byte) 0x26; // 요청 (Value: UserID String)
     public static final byte TYPE_PAY_HIST_RES      = (byte) 0x27; // 응답 (Value: 결제 내역 목록 String)
 
-    // 🌟 추가: 사용자 범용 요청/응답
-    public static final byte TYPE_GENERAL_REQ       = (byte) 0x28; // 요청 (Value: 액션 타입 + 데이터)
+    // ------------------------------------------------------------
+    // 🌟 추가: 사용자 범용 요청/응답 (쿠폰 조회/구매, 전체 주문 내역 조회 등)
+    // ------------------------------------------------------------
+    public static final byte TYPE_GENERAL_REQ       = (byte) 0x28; // 요청 (Value: 액션 타입 + 데이터. 예: "COUPON_LIST TOKEN:...")
     public static final byte TYPE_GENERAL_RES       = (byte) 0x29; // 응답 (Value: 결과 메시지/목록)
 
-    // ============================================================
-    // [0x30 ~ 0x3F] 관리자 - 메뉴 관리 (Admin - Menu Manage)
-    // ============================================================
-    // 🌟 변경: TYPE_ADMIN_REQ가 0x30, TYPE_ADMIN_MENU_REQ가 0x31로 변경됨
-    public static final byte TYPE_ADMIN_REQ         = (byte) 0x30; // 관리자 기본 요청
-    public static final byte TYPE_ADMIN_MENU_REQ    = (byte) 0x31; // 메뉴 등록/수정/삭제 요청
-    public static final byte TYPE_ADMIN_IMG_UPLOAD  = (byte) 0x32; // 이미지 업로드 요청
+
+    // ------------------------------------------------------------
+    // [0x30 ~ 0x4F] 관리자 기능
+    // ------------------------------------------------------------
+    public static final byte TYPE_ADMIN_REQ         = (byte) 0x30; // 관리자 가이드/기본 요청
+
+    // 2.1 & 2.3 메뉴 등록/수정 및 가격 설정
+    public static final byte TYPE_ADMIN_MENU_REQ    = (byte) 0x31; // 요청 (Value: 메뉴/가격 정보 JSON)
+
+    // 2.2 메뉴 사진 업로드 (바이너리 전송)
+    public static final byte TYPE_ADMIN_IMG_UPLOAD  = (byte) 0x32; // 요청 (Value: [메뉴ID 4byte] + [이미지 Binary])
 
     // ============================================================
     // [0x40 ~ 0x4F] 관리자 - 정책 및 통계 (Admin - Policy & Stats)
     // ============================================================
-    public static final byte TYPE_ADMIN_COUPON_REQ  = (byte) 0x40; // 쿠폰 정책 요청
-    public static final byte TYPE_ADMIN_PAY_CHECK   = (byte) 0x41; // 결제 확인 요청
-    public static final byte TYPE_ADMIN_STATS_REQ   = (byte) 0x42; // 통계 요청
-    public static final byte TYPE_ADMIN_STATS_RES   = (byte) 0x43; // 통계 응답
+    // 2.4 쿠폰 정책 관리
+    public static final byte TYPE_ADMIN_COUPON_REQ  = (byte) 0x40; // 요청 (Value: 쿠폰 정책 JSON)
+
+    // 2.5 결제 처리 (관리자 확인용 - 필요 시 사용)
+    public static final byte TYPE_ADMIN_PAY_CHECK   = (byte) 0x41; // 요청
+
+    // 2.7 매출 현황 및 식당별 이용 현황
+    public static final byte TYPE_ADMIN_STATS_REQ   = (byte) 0x42; // 요청 (Value: "SALES" / "VISITOR" / "ORDER_LIST")
+    public static final byte TYPE_ADMIN_STATS_RES   = (byte) 0x43; // 응답 (Value: 통계 결과 String)
+
+    // ============================================================
+    // 🌟 [0x50 ~ 0x5F] UI 텍스트 관리 (Server-Side UI)
+    // ============================================================
+    public static final byte TYPE_UI_REQ            = (byte) 0x50; // 요청 (Value: State 번호 String)
+    public static final byte TYPE_UI_RES            = (byte) 0x51; // 응답 (Value: 출력할 텍스트 String)
 }

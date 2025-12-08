@@ -49,4 +49,3 @@ public class TlvPacket {
         return new String(value, StandardCharsets.UTF_8);
     }
 }
-
