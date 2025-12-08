@@ -210,12 +210,56 @@ public class AdminService {
 
     public String handleReport(String data) {
         try {
-            if ("SALES".equalsIgnoreCase(data.trim())) {
-                return dbManager.executeQuery("SELECT * FROM `Order` WHERE order_status='completed' LIMIT 20");
+            String type = data.trim().toUpperCase();
+
+            switch (type) {
+                case "ALL_ORDERS":
+                    // 전체 주문 내역 조회
+                    return "[전체 주문 내역]\n" + dbManager.executeQuery(
+                        "SELECT o.order_id, o.user_id, u.name, o.order_time, o.total_amount, o.order_status " +
+                        "FROM `Order` o JOIN User u ON o.user_id = u.user_id " +
+                        "ORDER BY o.order_time DESC LIMIT 50");
+
+                case "ALL_PAYMENTS":
+                    // 전체 결제 내역 조회
+                    return "[전체 결제 내역]\n" + dbManager.executeQuery(
+                        "SELECT p.payment_id, p.order_id, o.user_id, u.name, p.payment_method, p.payment_amount, p.payment_status, p.payment_time " +
+                        "FROM Payment p JOIN `Order` o ON p.order_id = o.order_id JOIN User u ON o.user_id = u.user_id " +
+                        "ORDER BY p.payment_time DESC LIMIT 50");
+
+                case "SALES_BY_RESTAURANT":
+                    // 식당별 매출 현황
+                    return "[식당별 매출 현황]\n" + dbManager.executeQuery(
+                        "SELECT r.restaurant_name, COUNT(DISTINCT o.order_id) as 주문수, SUM(p.payment_amount) as 총매출 " +
+                        "FROM Payment p " +
+                        "JOIN `Order` o ON p.order_id = o.order_id " +
+                        "JOIN OrderItem oi ON o.order_id = oi.order_id " +
+                        "JOIN MenuSchedule ms ON oi.schedule_id = ms.schedule_id " +
+                        "JOIN Restaurant r ON ms.restaurant_id = r.restaurant_id " +
+                        "WHERE p.payment_status = 'completed' " +
+                        "GROUP BY r.restaurant_id, r.restaurant_name");
+
+                case "USERS_BY_RESTAURANT":
+                    // 식당별 이용자 통계
+                    return "[식당별 이용자 통계]\n" + dbManager.executeQuery(
+                        "SELECT r.restaurant_name, COUNT(DISTINCT o.user_id) as 이용자수, COUNT(o.order_id) as 주문수 " +
+                        "FROM `Order` o " +
+                        "JOIN OrderItem oi ON o.order_id = oi.order_id " +
+                        "JOIN MenuSchedule ms ON oi.schedule_id = ms.schedule_id " +
+                        "JOIN Restaurant r ON ms.restaurant_id = r.restaurant_id " +
+                        "GROUP BY r.restaurant_id, r.restaurant_name");
+
+                case "SALES":
+                    return dbManager.executeQuery("SELECT * FROM `Order` WHERE order_status='completed' LIMIT 20");
+
+                case "ORDER":
+                    return dbManager.executeQuery("SELECT * FROM `Order` ORDER BY order_time DESC LIMIT 20");
+
+                default:
+                    return "Error: 알 수 없는 통계 타입 (" + type + ")";
             }
-            return "REPORT DATA (준비중)";
         } catch (SQLException e) {
-            return "Error";
+            return "Error: " + e.getMessage();
         }
     }
 }

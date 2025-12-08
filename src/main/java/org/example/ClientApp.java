@@ -132,12 +132,27 @@ public class ClientApp {
                 System.out.println("3. 메뉴 삭제");
                 System.out.println("4. CSV 일괄 업로드");
                 System.out.println("5. CSV 다운로드");
+                System.out.println("6. 메뉴 이미지 업로드");
                 System.out.println("0. 뒤로가기");
                 System.out.print("📝 선택 > ");
                 break;
 
-            case 12: System.out.print("💰 [가격] 1.설정 2.정책 0.뒤로 > "); break;
-            case 13: System.out.print("📈 [리포트] 1.주문 2.매출 0.뒤로 > "); break;
+            case 12:
+                System.out.println("\n--- 가격/쿠폰 정책 ---");
+                System.out.println("1. 가격 설정");
+                System.out.println("2. 쿠폰 정책 조회");
+                System.out.println("0. 뒤로가기");
+                System.out.print("💰 선택 > ");
+                break;
+            case 13:
+                System.out.println("\n--- 매출/통계 ---");
+                System.out.println("1. 전체 주문 내역 조회");
+                System.out.println("2. 전체 결제 내역 조회");
+                System.out.println("3. 식당별 매출 현황");
+                System.out.println("4. 식당별 이용자 통계");
+                System.out.println("0. 뒤로가기");
+                System.out.print("📈 선택 > ");
+                break;
 
             // 메뉴 등록 (50~57)
             case 50: System.out.print("📝 [등록 1/8] 식당ID (1.학생 2.교직원 3.분식) > "); break;
@@ -168,6 +183,10 @@ public class ClientApp {
             case 65: System.out.print("📤 [CSV업로드] 데이터/경로 입력 > "); break;
             case 70: System.out.print("📥 [CSV다운로드] 식당 (1~3) > "); break;
             case 71: System.out.print("📥 [CSV다운로드] 저장할 파일명 (예: menu.csv) > "); break;
+
+            // 이미지 업로드
+            case 95: System.out.print("🖼️ [이미지업로드] 메뉴 ID 입력 > "); break;
+            case 96: System.out.print("🖼️ [이미지업로드] 이미지 파일 경로 (예: C:/path/image.jpg) > "); break;
 
             default: System.out.print("입력 > ");
         }
@@ -266,20 +285,25 @@ public class ClientApp {
                 case "3": currentAdminAction="DELETE"; menuState=90; return null;
                 case "4": currentAdminAction="UPLOAD"; menuState=60; return null;
                 case "5": currentAdminAction="GET_CSV"; menuState=70; return null;
+                case "6": currentAdminAction="IMG_UPLOAD"; menuState=95; return null;
                 case "0": menuState=10; return null;
             }
         }
         else if (menuState == 12) {
-            menuState = 10;
+            if ("0".equals(input)) { menuState = 10; return null; }
             if("1".equals(input)) return new TlvPacket(Protocol.TYPE_ADMIN_REQ, "ADMIN_PRICE SET");
             if("2".equals(input)) return new TlvPacket(Protocol.TYPE_ADMIN_COUPON_REQ, "POLICY_CHECK");
             return null;
         }
         else if (menuState == 13) {
-            menuState = 10;
-            if("1".equals(input)) return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "ORDER");
-            if("2".equals(input)) return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "SALES");
-            return null;
+            if ("0".equals(input)) { menuState = 10; return null; }
+            switch (input) {
+                case "1": return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "ALL_ORDERS");
+                case "2": return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "ALL_PAYMENTS");
+                case "3": return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "SALES_BY_RESTAURANT");
+                case "4": return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "USERS_BY_RESTAURANT");
+                default: return null;
+            }
         }
 
         // CSV 업로드
@@ -314,6 +338,41 @@ public class ClientApp {
             tempCsvFileName = input.endsWith(".csv") ? input : input + ".csv";
             menuState=11; currentAdminAction=null;
             return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, "GET_CSV|" + tempRestId);
+        }
+
+        // 이미지 업로드 (95~96)
+        else if (menuState == 95) {
+            if (!input.matches("\\d+")) { System.out.println("⚠️ 메뉴 ID는 숫자여야 합니다."); return null; }
+            tempMenuId = input;
+            menuState = 96;
+            return null;
+        }
+        else if (menuState == 96) {
+            try {
+                File file = new File(input);
+                if (!file.exists()) {
+                    System.out.println("⚠️ 파일을 찾을 수 없습니다: " + input);
+                    return null;
+                }
+
+                // 이미지 파일 읽기
+                byte[] imageData = java.nio.file.Files.readAllBytes(file.toPath());
+                System.out.println("📷 이미지 읽음: " + file.getName() + " (" + imageData.length + " bytes)");
+
+                // [메뉴ID(4byte)] + [이미지바이너리] 형식으로 전송
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                DataOutputStream dos = new DataOutputStream(baos);
+                dos.writeInt(Integer.parseInt(tempMenuId));
+                dos.write(imageData);
+
+                menuState = 11;
+                currentAdminAction = null;
+                return new TlvPacket(Protocol.TYPE_ADMIN_IMG_UPLOAD, baos.toByteArray());
+            } catch (Exception e) {
+                System.out.println("⚠️ 이미지 업로드 오류: " + e.getMessage());
+                menuState = 11;
+                return null;
+            }
         }
 
         // 메뉴 삭제
