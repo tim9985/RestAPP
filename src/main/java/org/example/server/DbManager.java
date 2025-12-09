@@ -5,7 +5,7 @@ import java.sql.*;
 import java.util.stream.IntStream;
 
 public class DbManager {
-    private static final String DB_URL = "jdbc:mysql://172.30.82.145:3306/cafeteria_db?characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true";
+    private static final String DB_URL = "jdbc:mysql://172.30.82.145:3306/cafeteria_db?characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true&connectTimeout=30000&socketTimeout=30000";
     private static final String DB_USER = "app_user";
     private static final String DB_PASS = "rest";
     
@@ -42,10 +42,6 @@ public class DbManager {
     }
 
     public int executeInsertAndGetId(Connection conn, String query) throws SQLException {
-        try (Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(query)) {
-            // This is incorrect for INSERT with generated keys. Correcting it.
-        }
         try (Statement stmt = conn.createStatement()) {
             stmt.executeUpdate(query, Statement.RETURN_GENERATED_KEYS);
             try (ResultSet rs = stmt.getGeneratedKeys()) {
@@ -58,6 +54,12 @@ public class DbManager {
     }
 
     public void executeQuery(Connection conn, String query) throws SQLException {
+        try (Statement stmt = conn.createStatement()) {
+            stmt.executeUpdate(query);
+        }
+    }
+
+    public void executeUpdate(Connection conn, String query) throws SQLException {
         try (Statement stmt = conn.createStatement()) {
             stmt.executeUpdate(query);
         }
@@ -134,9 +136,40 @@ public class DbManager {
         return -1;
     }
 
+    public int findOrInsertMenuItem(Connection conn, String itemName, String category) throws SQLException {
+        try (PreparedStatement pstmtSelect = conn.prepareStatement("SELECT item_id FROM MenuItem WHERE item_name = ?")) {
+            pstmtSelect.setString(1, itemName);
+            try (ResultSet rs = pstmtSelect.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt("item_id");
+                }
+            }
+
+            try (PreparedStatement pstmtInsert = conn.prepareStatement("INSERT INTO MenuItem (item_name, category) VALUES (?, ?)", Statement.RETURN_GENERATED_KEYS)) {
+                pstmtInsert.setString(1, itemName);
+                pstmtInsert.setString(2, category);
+                pstmtInsert.executeUpdate();
+                try (ResultSet rs = pstmtInsert.getGeneratedKeys()) {
+                    if (rs.next()) {
+                        return rs.getInt(1);
+                    }
+                }
+            }
+        }
+        return -1;
+    }
+
     public void linkMenuItemToMenu(int menuId, int menuItemId) throws SQLException {
         try (Connection conn = getConnection();
              PreparedStatement pstmt = conn.prepareStatement("INSERT INTO MenuComposition (menu_id, item_id) VALUES (?, ?)")) {
+            pstmt.setInt(1, menuId);
+            pstmt.setInt(2, menuItemId);
+            pstmt.executeUpdate();
+        }
+    }
+
+    public void linkMenuItemToMenu(Connection conn, int menuId, int menuItemId) throws SQLException {
+        try (PreparedStatement pstmt = conn.prepareStatement("INSERT INTO MenuComposition (menu_id, item_id) VALUES (?, ?)")) {
             pstmt.setInt(1, menuId);
             pstmt.setInt(2, menuItemId);
             pstmt.executeUpdate();

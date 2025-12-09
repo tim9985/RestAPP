@@ -236,12 +236,12 @@ public class AdminService {
                         continue;
                     }
 
-                    dbManager.executeQuery(conn, String.format(
+                    dbManager.executeUpdate(conn, String.format(
                             "INSERT INTO Price (restaurant_id, menu_id, base_price, student_price, professor_price, valid_from, semester) " +
                                     "VALUES (%s, %d, %s, %s, %s, CURDATE(), '%s')",
                             restId, menuId, basePrice, studentPrice, profPrice, semester));
 
-                    dbManager.executeQuery(conn, String.format(
+                    dbManager.executeUpdate(conn, String.format(
                             "INSERT INTO MenuSchedule (restaurant_id, menu_id, serving_date, meal_time, is_available) " +
                                     "VALUES (%s, %d, '%s', '%s', 1)",
                             restId, menuId, date, time));
@@ -251,9 +251,9 @@ public class AdminService {
                         for (String item : items) {
                             String trimmedItem = item.trim();
                             if (!trimmedItem.isEmpty()) {
-                                int menuItemId = dbManager.findOrInsertMenuItem(trimmedItem, "Default");
+                                int menuItemId = dbManager.findOrInsertMenuItem(conn, trimmedItem, "Default");
                                 if (menuItemId != -1) {
-                                    dbManager.linkMenuItemToMenu(menuId, menuItemId);
+                                    dbManager.linkMenuItemToMenu(conn, menuId, menuItemId);
                                 }
                             }
                         }
