@@ -146,6 +146,11 @@ public class MiddleServer {
                             resultMsg = dispatcher.handleAdminAllOrderHistory(request.getValueAsString());
                             successType = Protocol.TYPE_ADMIN_ALL_ORDER_RES;
                             break;
+                            
+                        case Protocol.TYPE_ADMIN_ALL_PAYMENT_REQ:
+                            resultMsg = dispatcher.handleAdminAllPaymentHistory(request.getValueAsString());
+                            successType = Protocol.TYPE_ADMIN_ALL_PAYMENT_RES;
+                            break;
 
                         default:
                             resultMsg = "Error: 지원하지 않는 요청 타입 (0x" + String.format("%02X", request.type) + ")";

@@ -33,6 +33,7 @@ public class RequestDispatcher {
     public String handleCouponBalance(String data) { return couponService.handleBalance(data); }
     public String handleAdminAllOrderHistory(String data) { return adminService.handleAllOrderHistory(data); }
     public String handleAdminPriceSet(String data) { return adminService.handleAdminPriceSet(data); }
+    public String handleAdminAllPaymentHistory(String data) { return adminService.handleAllPaymentHistory(data); }
 
     public String handleUiRequest(String stateCode) {
         int state;
@@ -50,13 +51,15 @@ public class RequestDispatcher {
             case 61: return "\n--- 구매할 금액권 선택 ---\n1. 3,000원권\n2. 5,000원권\n3. 10,000원권\n4. 30,000원권\n🔢 선택 > ";
             case 62: return "🔢 몇 장 구매하시겠습니까? (숫자) > ";
 
-            case 10: return "\n=== 관리자 메인 ===\n1. 메뉴 관리\n2. 가격 및 쿠폰 정책\n3. 매출 및 통계\n4. 전체 주문내역 조회\n0. 나가기\n⚙️ 선택 > ";
+            case 10: return "\n=== 관리자 메인 ===\n1. 메뉴 관리\n2. 학기별 가격 및 쿠폰 관리\n3. 매출 및 통계\n4. 전체 주문내역 조회\n5. 전체 결제 조회\n0. 나가기\n⚙️ 선택 > ";
             case 11: return "\n--- 메뉴 관리 ---\n1. 메뉴 등록 (수동)\n2. 메뉴 수정 (식당선택->ID입력->항목선택)\n3. 메뉴 삭제\n4. CSV 일괄 업로드\n5. CSV 다운로드\n6. 메뉴 이미지 업로드\n0. 뒤로가기\n📝 선택 > ";
-            case 12: return "💰 [가격] 1.설정 2.정책 0.뒤로 > ";
+            case 12: return "💰 [관리] 1.학기별 가격 설정 2.쿠폰 관리 0.뒤로 > ";
 
             case 121: return "✏️ [가격 설정] 새 기본 가격 > ";
             case 122: return "✏️ [가격 설정] 새 학생 가격 > ";
             case 123: return "✏️ [가격 설정] 새 교직원 가격 > ";
+            case 124: return "🎓 [가격 설정] 적용 시작 학기 (예: 2024-2) > ";
+            case 125: return "💰 [가격 설정] 인상/인하 가격 (예: 1000, -500) > ";
 
             case 13: return "\n--- 매출/통계 ---\n1. 기간별 조회\n2. 식당별 조회\n3. 전체 주문 내역 (기존)\n0. 뒤로가기\n📈 선택 > ";
             case 130: return "\n--- 기간별 조회 선택 ---\n1. 월별 조회\n2. 학기별 조회\n0. 뒤로가기\n📅 선택 > ";

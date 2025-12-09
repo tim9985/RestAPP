@@ -109,7 +109,7 @@ public class ClientApp {
             System.out.print("🖼️ 이미지 다운로드할 메뉴 ID 입력 (0: 건너뛰기) > ");
             return;
         }
-        
+
         if (menuState == 70) {
             System.out.print("📥 [CSV다운로드] 식당 (1.학생 2.교직원 3.분식 0.취소) > ");
             return;
@@ -140,7 +140,7 @@ public class ClientApp {
         try {
             new TlvPacket(Protocol.TYPE_UI_REQ, String.valueOf(menuState)).send(dos);
             TlvPacket res = TlvPacket.receive(dis);
-            
+
             if (res.type == Protocol.TYPE_UI_RES) {
                 String text = res.getValueAsString();
                 if (text.contains("\n")) System.out.print(text);
@@ -187,7 +187,7 @@ public class ClientApp {
             else menuState = 3;
             return pkt;
         }
-        
+
         else if (menuState == 15) {
             if ("0".equals(input)) { menuState = 0; return null; }
             if (!input.matches("\\d+")) { System.out.println("⚠️ 숫자만 입력하세요."); return null; }
@@ -258,6 +258,7 @@ public class ClientApp {
                 case "2": menuState = 12; return null;
                 case "3": menuState = 13; return null;
                 case "4": menuState = 14; return new TlvPacket(Protocol.TYPE_ADMIN_ALL_ORDER_REQ, "");
+                case "5": return new TlvPacket(Protocol.TYPE_ADMIN_ALL_PAYMENT_REQ, "");
                 case "0": menuState = 0; return null;
             }
         }
@@ -274,10 +275,19 @@ public class ClientApp {
         }
         else if (menuState == 12) {
             switch(input) {
-                case "1": menuState = 121; return null;
+                case "1": menuState = 124; return null; // 학기별 가격 설정 시작
                 case "2": menuState = 10; return new TlvPacket(Protocol.TYPE_ADMIN_COUPON_REQ, "POLICY_CHECK");
                 case "0": menuState = 10; return null;
             }
+        }
+        else if (menuState == 124) { // 학기 입력
+            tempSemester = input;
+            menuState = 125;
+            return null;
+        }
+        else if (menuState == 125) { // 인상/인하 가격 입력
+            menuState = 10;
+            return new TlvPacket(Protocol.TYPE_ADMIN_REQ, String.format("ADMIN_PRICE SET|%s|%s", tempSemester, input));
         }
         else if (menuState == 121) { tempBasePrice = input; menuState = 122; return null; }
         else if (menuState == 122) { tempStudentPrice = input; menuState = 123; return null; }
@@ -505,9 +515,12 @@ public class ClientApp {
         return null;
     }
 
+    // ▼▼▼▼▼▼▼▼▼▼ 이 메소드 전체를 복사해서 기존 processServerResponse 메소드를 대체하세요 ▼▼▼▼▼▼▼▼▼▼
+
     private static void processServerResponse(DataInputStream dis) throws IOException {
         TlvPacket res = TlvPacket.receive(dis);
-        
+
+        // 이미지 응답은 별도 처리
         if (res.type == Protocol.TYPE_IMG_DOWN_RES) {
             saveImageFile(res.value);
             return;
@@ -515,54 +528,86 @@ public class ClientApp {
 
         String msg = res.getValueAsString();
 
-        if (handleForeignKeyError(msg)) {
-            return;
-        }
+        // '수정' 또는 '삭제'를 위해 메뉴 목록을 받은 경우의 특별 처리
+        if (("UPDATE_SHOW_LIST".equals(currentAdminAction) || "DELETE_SHOW_LIST".equals(currentAdminAction)) && res.type == Protocol.TYPE_SUCCESS_RES) {
+            System.out.println("\n" + msg); // 서버로부터 받은 메뉴 리스트 출력
 
-        if ("UPDATE_SHOW_LIST".equals(currentAdminAction) && res.type == Protocol.TYPE_SUCCESS_RES) {
-            System.out.println("\n" + msg);
-            extractMenuIds(msg);
-            menuState = 80;
-            currentAdminAction = null;
-            return;
-        }
-        
-        if ("DELETE_SHOW_LIST".equals(currentAdminAction) && res.type == Protocol.TYPE_SUCCESS_RES) {
-            System.out.println("\n" + msg);
-            extractMenuIds(msg);
-            menuState = 91;
+            if ("UPDATE_SHOW_LIST".equals(currentAdminAction)) {
+                menuState = 80; // '수정'일 경우 -> ID 입력(80)으로
+            } else {
+                menuState = 90; // '삭제'일 경우 -> ID 입력(90)으로
+            }
+            currentAdminAction = null; // 플래그 초기화
             return;
         }
 
         switch (res.type) {
             case Protocol.TYPE_LOGIN_RES:
-                if (msg.contains("SUCCESS")) { isLoggedIn=true; if(msg.contains("ROLE:")) userRole=msg.split("ROLE:")[1].split("\\s+")[0]; if(msg.contains("TOKEN:")) authToken=msg.split("TOKEN:")[1].split("\\s+")[0]; System.out.println("🎉 성공"); }
-                else System.out.println("❌ " + msg);
+                if (msg.contains("SUCCESS")) {
+                    isLoggedIn = true;
+                    if(msg.contains("ROLE:")) userRole = msg.split("ROLE:")[1].split("\\s+")[0];
+                    if(msg.contains("TOKEN:")) authToken = msg.split("TOKEN:")[1].split("\\s+")[0];
+                    System.out.println("🎉 성공");
+                } else {
+                    System.out.println("❌ " + msg);
+                }
                 break;
+
             case Protocol.TYPE_MENU_LIST_RES:
-                System.out.println("\n" + msg); extractMenuIds(msg); break;
+                System.out.println("\n" + msg);
+                extractMenuIds(msg);
+                break;
+
             case Protocol.TYPE_ORDER_RES:
                 if (msg.contains("SUCCESS")) {
                     System.out.println("🧾 [주문생성] 주문번호: " + msg.split("ORDER_ID:")[1].split("\\s+")[0]);
-                    tempOrderId=msg.split("ORDER_ID:")[1].split("\\s+")[0]; menuState=4;
-                } else { System.out.println("❌ " + msg); menuState=0; }
-                break;
-            case Protocol.TYPE_PAYMENT_RES:
-            case Protocol.TYPE_SUCCESS_RES:
-                if (tempCsvFileName != null) { saveCsvFile(msg); tempCsvFileName = null; }
-                else {
-                    System.out.println("\n" + msg);
-                    if (res.type == Protocol.TYPE_PAYMENT_RES) { menuState=0; tempOrderId=null; tempPayMethod=null; }
+                    tempOrderId = msg.split("ORDER_ID:")[1].split("\\s+")[0];
+                    menuState = 4; // 결제 단계로 이동
+                } else {
+                    System.out.println("❌ " + msg);
+                    menuState = 0; // 주문 실패 시 메인으로
                 }
                 break;
-            case Protocol.TYPE_ADMIN_ALL_ORDER_RES:
-                System.out.println("\n" + msg);
-                menuState = 10;
+
+            case Protocol.TYPE_PAYMENT_RES:
+            case Protocol.TYPE_SUCCESS_RES:
+                if (tempCsvFileName != null) {
+                    saveCsvFile(msg);
+                } else {
+                    System.out.println("\n" + msg);
+                    if (res.type == Protocol.TYPE_PAYMENT_RES) {
+                        menuState = 0; // 결제 성공 시 메인으로
+                        tempOrderId = null;
+                        tempPayMethod = null;
+                    }
+                }
                 break;
+
+            // 🌟 [핵심 수정] 에러 처리 로직 추가
+            case Protocol.TYPE_ERROR:
+                System.out.println("❌ 오류: " + msg);
+                // 결제 시도 중(쿠폰 선택, 쿠폰 ID 입력) 발생한 오류일 경우
+                if (menuState == 4 || menuState == 5) {
+                    System.out.println("🔄 결제 방법을 다시 선택해주세요.");
+                    menuState = 4; // 결제 방법 선택 단계로 복귀
+                    tempPayMethod = null;
+                }
+                // 관리자 메뉴 등록/수정 중 오류일 경우
+                else if (menuState >= 50 || menuState >= 80 || menuState == 800) {
+                    menuState = 11; // 메뉴 관리 메뉴로 복귀
+                }
+                // 그 외의 경우 메인 메뉴로
+                else {
+                    menuState = 0;
+                }
+                break;
+
             default:
-                System.out.println("\n" + msg); break;
+                System.out.println("\n" + msg);
+                break;
         }
     }
+
 
     private static boolean handleForeignKeyError(String msg) {
         if (msg.contains("a foreign key constraint fails")) {
@@ -590,7 +635,7 @@ public class ClientApp {
             }
         } catch (Exception e) { System.out.println("⚠️ CSV 저장 실패"); }
     }
-    
+
     private static void saveImageFile(byte[] imageData) {
         if (imageData == null || imageData.length == 0) {
             System.out.println("❌ 다운로드할 이미지가 없거나, 해당 메뉴에 이미지가 존재하지 않습니다.");

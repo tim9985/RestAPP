@@ -245,22 +245,29 @@ public class OrderService {
 
         // 3. 금액 계산
         double couponUsed = faceValue;
-        double cardAmount = orderAmount - faceValue; // 차액 (카드 결제분)
-
-        if (cardAmount <= 0) return "Error: 쿠폰 금액이 충분합니다. 일반 쿠폰 결제를 이용하세요.";
+        double cardAmount = orderAmount - faceValue;
 
         // 4. 차감
         dbManager.executeQuery("UPDATE UserCoupon SET quantity = quantity - 1 WHERE coupon_ownership_id = " + couponId);
 
         // 5. 기록
-        dbManager.executeInsertAndGetId(String.format(
-                "INSERT INTO Payment (order_id, coupon_ownership_id, payment_method, payment_amount, additional_charge, payment_time, payment_status) " +
-                        "VALUES (%s, %s, 'mixed', %.2f, %.2f, NOW(), 'completed')",
-                orderId, couponId, couponUsed, cardAmount));
-
-        dbManager.executeQuery("UPDATE `Order` SET order_status='completed' WHERE order_id=" + orderId);
-
-        return String.format("PAYMENT_COMPLETE 복합결제 (쿠폰 1장 + 카드 %.0f원)", cardAmount);
+        if (cardAmount <= 0) {
+            // 쿠폰 금액이 주문 금액보다 크거나 같을 경우, 쿠폰으로 전액 결제
+            dbManager.executeInsertAndGetId(String.format(
+                    "INSERT INTO Payment (order_id, coupon_ownership_id, payment_method, payment_amount, payment_time, payment_status) " +
+                            "VALUES (%s, %s, 'coupon', %.2f, NOW(), 'completed')",
+                    orderId, couponId, orderAmount));
+             dbManager.executeQuery("UPDATE `Order` SET order_status='completed' WHERE order_id=" + orderId);
+            return String.format("PAYMENT_COMPLETE 쿠폰 1장으로 전액 결제 완료 (잔여: %d장)", sheetCount - 1);
+        } else {
+            // 복합 결제
+            dbManager.executeInsertAndGetId(String.format(
+                    "INSERT INTO Payment (order_id, coupon_ownership_id, payment_method, payment_amount, additional_charge, payment_time, payment_status) " +
+                            "VALUES (%s, %s, 'mixed', %.2f, %.2f, NOW(), 'completed')",
+                    orderId, couponId, couponUsed, cardAmount));
+            dbManager.executeQuery("UPDATE `Order` SET order_status='completed' WHERE order_id=" + orderId);
+            return String.format("PAYMENT_COMPLETE 복합결제 (쿠폰 1장 + 카드 %.0f원)", cardAmount);
+        }
     }
 
     // ------------------------------------------------------------

@@ -74,6 +74,10 @@ public class Protocol {
     // 🌟 [추가] 관리자 전체 주문 내역 조회
     public static final byte TYPE_ADMIN_ALL_ORDER_REQ = (byte) 0x44;
     public static final byte TYPE_ADMIN_ALL_ORDER_RES = (byte) 0x45;
+    
+    // 🌟 [추가] 관리자 전체 결제 내역 조회
+    public static final byte TYPE_ADMIN_ALL_PAYMENT_REQ = (byte) 0x46;
+    public static final byte TYPE_ADMIN_ALL_PAYMENT_RES = (byte) 0x47;
 
     // ============================================================
     // 🌟 [0x50 ~ 0x5F] UI 텍스트 관리 (Server-Side UI)

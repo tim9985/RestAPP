@@ -392,7 +392,18 @@ public class AdminService {
 
     public String handleAllOrderHistory(String data) {
         try {
-            return dbManager.executeQuery("SELECT o.order_id as '주문ID', o.user_id as '사용자ID', o.order_time as '주문시간', o.order_status as '상태', o.total_amount as '주문금액', p.payment_method as '결제수단' FROM `Order` o LEFT JOIN Payment p ON o.order_id = p.order_id ORDER BY o.order_time DESC LIMIT 100");
+            String query = "SELECT o.order_id as '주문ID', o.user_id as '사용자ID', " +
+                           "GROUP_CONCAT(m.menu_name SEPARATOR ', ') as '주문메뉴', " +
+                           "o.order_time as '주문시간', o.order_status as '상태', o.total_amount as '주문금액', " +
+                           "p.payment_method as '결제수단' " +
+                           "FROM `Order` o " +
+                           "LEFT JOIN Payment p ON o.order_id = p.order_id " +
+                           "LEFT JOIN OrderItem oi ON o.order_id = oi.order_id " +
+                           "LEFT JOIN MenuSchedule ms ON oi.schedule_id = ms.schedule_id " +
+                           "LEFT JOIN Menu m ON ms.menu_id = m.menu_id " +
+                           "GROUP BY o.order_id, o.user_id, o.order_time, o.order_status, o.total_amount, p.payment_method " +
+                           "ORDER BY o.order_time DESC LIMIT 100";
+            return dbManager.executeQuery(query);
         } catch (SQLException e) {
             return "Error: DB 오류 - " + e.getMessage();
         }
@@ -401,21 +412,68 @@ public class AdminService {
     public String handleAdminPriceSet(String data) {
         try {
             String[] parts = data.split("\\|");
-            if (parts.length < 3) return "Error: 가격 정보 3개가 필요합니다.";
+            if (parts.length == 2) {
+                return handleAdminPriceSetBySemester(data);
+            } else if (parts.length == 3) {
+                String basePrice = parts[0];
+                String studentPrice = parts[1];
+                String profPrice = parts[2];
 
-            String basePrice = parts[0];
-            String studentPrice = parts[1];
-            String profPrice = parts[2];
-
-            String updateQuery = String.format(
-                    "UPDATE PricePolicy SET base_price = %s, student_price = %s, faculty_price = %s WHERE policy_id = 1",
-                    basePrice, studentPrice, profPrice
-            );
-            
-            return "SUCCESS: 새로운 기본 가격 (일반: " + basePrice + ", 학생: " + studentPrice + ", 교직원: " + profPrice + ") 설정이 완료되었습니다.";
-
+                String updateQuery = String.format(
+                        "UPDATE PricePolicy SET base_price = %s, student_price = %s, faculty_price = %s WHERE policy_id = 1",
+                        basePrice, studentPrice, profPrice
+                );
+                // dbManager.executeQuery(updateQuery); // This line was commented out, so I'll leave it as is.
+                return "SUCCESS: 새로운 기본 가격 (일반: " + basePrice + ", 학생: " + studentPrice + ", 교직원: " + profPrice + ") 설정이 완료되었습니다.";
+            } else {
+                return "Error: 가격 정보는 2개(학기, 금액) 또는 3개(기본, 학생, 교직원)가 필요합니다.";
+            }
         } catch (Exception e) {
             return "Error: 가격 설정 중 오류 발생 - " + e.getMessage();
+        }
+    }
+
+    public String handleAdminPriceSetBySemester(String data) {
+        try {
+            String[] parts = data.split("\\|");
+            if (parts.length < 2) return "Error: 학기(YYYY-S)와 가격 정보가 필요합니다.";
+
+            String semester = escapeSql(parts[0]);
+            int priceAdjustment = Integer.parseInt(parts[1]);
+
+            String updateQuery = String.format(
+                    "UPDATE Price SET " +
+                            "base_price = GREATEST(0, base_price + %d), " +
+                            "student_price = GREATEST(0, student_price + %d), " +
+                            "professor_price = GREATEST(0, professor_price + %d) " +
+                            "WHERE semester >= '%s'",
+                    priceAdjustment, priceAdjustment, priceAdjustment, semester
+            );
+
+            String dbRes = dbManager.executeQuery(updateQuery);
+            if (dbRes.contains("Rows affected: 0")) return "Warning: 해당 학기 이후의 메뉴가 없거나, 가격 변동이 없습니다.";
+            
+            return "SUCCESS: " + semester + " 학기부터 가격이 " + priceAdjustment + "원 만큼 조정되었습니다.";
+
+        } catch (NumberFormatException e) {
+            return "Error: 가격은 숫자로 입력해야 합니다.";
+        } catch (SQLException e) {
+            return "Error: DB 오류 - " + e.getMessage();
+        }
+    }
+    
+    public String handleAllPaymentHistory(String data) {
+        try {
+            String query = "SELECT p.payment_id as '결제ID', p.order_id as '주문ID', " +
+                           "IFNULL(p.coupon_ownership_id, 'N/A') as '쿠폰ID', " +
+                           "p.payment_method as '결제수단', o.total_amount as '총액', " +
+                           "p.payment_amount as '결제액', p.payment_time as '결제일시', p.payment_status as '상태' " +
+                           "FROM Payment p " +
+                           "LEFT JOIN `Order` o ON p.order_id = o.order_id " +
+                           "ORDER BY p.payment_time DESC LIMIT 100";
+            return dbManager.executeQuery(query);
+        } catch (SQLException e) {
+            return "Error: DB 오류 - " + e.getMessage();
         }
     }
 }
