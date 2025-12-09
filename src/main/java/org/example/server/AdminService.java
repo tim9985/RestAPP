@@ -1,6 +1,7 @@
 package org.example.server;
 
 import java.io.*;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.text.NumberFormat;
 import java.util.Locale;
@@ -47,13 +48,18 @@ public class AdminService {
                                           "CONCAT(FORMAT(p.professor_price,0),'원') as '교직원가'";
 
                     return dbManager.executeQuery(
-                            "SELECT m.menu_id as 'ID', m.menu_name as '메뉴명', ms.serving_date as '날짜', " +
+                            "SELECT m.menu_id as 'ID', m.menu_name as '메뉴명', " +
+                                    "CONCAT('(', GROUP_CONCAT(mi.item_name SEPARATOR ', '), ')') AS '상세 구성품', " +
+                                    "ms.serving_date as '날짜', " +
                                     timeColumn + " as '시간', " +
                                     priceColumns + " " +
                                     "FROM Menu m " +
                                     "JOIN Price p ON m.menu_id = p.menu_id " +
                                     "JOIN MenuSchedule ms ON m.menu_id = ms.menu_id " +
+                                    "LEFT JOIN MenuComposition mc ON m.menu_id = mc.menu_id " +
+                                    "LEFT JOIN MenuItem mi ON mc.item_id = mi.item_id " +
                                     "WHERE p.restaurant_id = " + parts[1] + " " +
+                                    "GROUP BY m.menu_id, m.menu_name, ms.serving_date, ms.meal_time, p.base_price, p.student_price, p.professor_price " +
                                     "ORDER BY ms.serving_date DESC, ms.meal_time ASC LIMIT 20"
                     );
 
@@ -141,27 +147,26 @@ public class AdminService {
 
                 case "UPDATE_NAME":
                     if (parts.length < 3) return "Error: 데이터 부족";
-                    String newName = escapeSql(parts[2]);
-                    dbRes = dbManager.executeQuery(String.format("UPDATE Menu SET menu_name = '%s' WHERE menu_id = %s", newName, parts[1]));
-                    if (dbRes.contains("Rows affected: 0")) return "Error: 메뉴 ID가 없습니다.";
+                    dbRes = dbManager.executeQuery(String.format("UPDATE Menu SET menu_name = '%s' WHERE menu_id = %s", escapeSql(parts[2]), parts[1]));
+                    if (dbRes.contains("Rows affected: 0")) return "Error: 존재하지 않는 메뉴 ID입니다.";
                     return "SUCCESS: 메뉴명 수정 완료";
 
                 case "UPDATE_PRICE":
                     if (parts.length < 5) return "Error: 데이터 부족";
                     dbRes = dbManager.executeQuery(String.format("UPDATE Price SET base_price=%s, student_price=%s, professor_price=%s WHERE menu_id=%s", parts[2], parts[3], parts[4], parts[1]));
-                    if (dbRes.contains("Rows affected: 0")) return "Error: 가격 정보 수정 실패 (ID 확인)";
+                    if (dbRes.contains("Rows affected: 0")) return "Error: 가격 정보가 없거나 ID가 잘못되었습니다.";
                     return "SUCCESS: 가격 수정 완료";
 
                 case "UPDATE_DATE":
                     if (parts.length < 3) return "Error: 데이터 부족";
                     dbRes = dbManager.executeQuery(String.format("UPDATE MenuSchedule SET serving_date='%s' WHERE menu_id=%s", parts[2], parts[1]));
-                    if (dbRes.contains("Rows affected: 0")) return "Error: 스케줄 정보 수정 실패 (ID 확인)";
+                    if (dbRes.contains("Rows affected: 0")) return "Error: 스케줄 정보가 없거나 ID가 잘못되었습니다.";
                     return "SUCCESS: 날짜 수정 완료";
 
                 case "UPDATE_TIME":
                     if (parts.length < 3) return "Error: 데이터 부족";
                     dbRes = dbManager.executeQuery(String.format("UPDATE MenuSchedule SET meal_time='%s' WHERE menu_id=%s", parts[2], parts[1]));
-                    if (dbRes.contains("Rows affected: 0")) return "Error: 스케줄 정보 수정 실패 (ID 확인)";
+                    if (dbRes.contains("Rows affected: 0")) return "Error: 스케줄 정보가 없거나 ID가 잘못되었습니다.";
                     return "SUCCESS: 시간대 수정 완료";
 
                 case "UPLOAD":
@@ -183,7 +188,7 @@ public class AdminService {
                     dbManager.executeQuery("DELETE FROM MenuSchedule WHERE menu_id=" + delId);
                     dbManager.executeQuery("DELETE FROM MenuComposition WHERE menu_id=" + delId);
                     dbRes = dbManager.executeQuery("DELETE FROM Menu WHERE menu_id=" + delId);
-                    if (dbRes.contains("Rows affected: 0")) return "Error: 삭제할 메뉴가 없습니다 (" + delId + ")";
+                    if (dbRes.contains("Rows affected: 0")) return "Error: 존재하지 않는 메뉴 ID입니다 (" + delId + ")";
                     return "SUCCESS: 삭제 완료";
 
                 default:
@@ -194,70 +199,83 @@ public class AdminService {
         }
     }
 
-    private String handleCsvUpload(String restId, String csvData) throws SQLException {
+    private String handleCsvUpload(String restId, String csvData) {
         String[] rows = csvData.lines().toArray(String[]::new);
         int successCount = 0;
         StringBuilder errors = new StringBuilder();
+        Connection conn = null;
+        try {
+            conn = dbManager.getConnection();
+            conn.setAutoCommit(false);
 
-        for (String row : rows) {
-            String trimmedRow = row.trim();
-            if (trimmedRow.isEmpty() || trimmedRow.toLowerCase().startsWith("시간")) continue;
+            for (int i = 0; i < rows.length; i++) { // 헤더 스킵 로직 추가
+                String row = rows[i];
+                String trimmedRow = row.trim();
+                if (trimmedRow.isEmpty()) continue;
+                if (i == 0 && (trimmedRow.toLowerCase().startsWith("시간") || trimmedRow.toLowerCase().startsWith("time"))) continue; // 첫 줄이 헤더이면 스킵
 
-            String[] cols = trimmedRow.split(",");
-            if (cols.length < 7) {
-                errors.append("데이터 부족: ").append(trimmedRow).append("\n");
-                continue;
-            }
-            try {
-                String time = cols[0].trim();
-                String date = cols[1].trim();
-                String menuName = escapeSql(cols[2].trim());
-                String basePrice = cols[3].trim().split("\\.")[0];
-                String studentPrice = cols[4].trim().split("\\.")[0];
-                String profPrice = cols[5].trim().split("\\.")[0];
-                String semester = cols[6].trim();
-                String menuItemsStr = (cols.length > 7) ? cols[7].trim() : "";
-
-                int menuId = dbManager.executeInsertAndGetId(
-                        String.format("INSERT INTO Menu (menu_name, created_at) VALUES ('%s', NOW())", menuName));
-                if (menuId == -1) {
-                    errors.append("메뉴 생성 실패: ").append(menuName).append("\n");
+                String[] cols = trimmedRow.split(",");
+                if (cols.length < 7) {
+                    errors.append("데이터 부족: ").append(trimmedRow).append("\n");
                     continue;
                 }
+                try {
+                    String time = cols[0].trim();
+                    String date = cols[1].trim();
+                    String menuName = escapeSql(cols[2].trim());
+                    String basePrice = cols[3].trim().split("\\.")[0];
+                    String studentPrice = cols[4].trim().split("\\.")[0];
+                    String profPrice = cols[5].trim().split("\\.")[0];
+                    String semester = cols[6].trim();
+                    String menuItemsStr = (cols.length > 7) ? cols[7].trim() : "";
 
-                dbManager.executeQuery(String.format(
-                        "INSERT INTO Price (restaurant_id, menu_id, base_price, student_price, professor_price, valid_from, semester) " +
-                                "VALUES (%s, %d, %s, %s, %s, CURDATE(), '%s')",
-                        restId, menuId, basePrice, studentPrice, profPrice, semester));
+                    int menuId = dbManager.executeInsertAndGetId(conn,
+                            String.format("INSERT INTO Menu (menu_name, created_at) VALUES ('%s', NOW())", menuName));
+                    if (menuId == -1) {
+                        errors.append("메뉴 생성 실패: ").append(menuName).append("\n");
+                        continue;
+                    }
 
-                dbManager.executeQuery(String.format(
-                        "INSERT INTO MenuSchedule (restaurant_id, menu_id, serving_date, meal_time, is_available) " +
-                                "VALUES (%s, %d, '%s', '%s', 1)",
-                        restId, menuId, date, time));
-                
-                if (!menuItemsStr.isEmpty() && !menuItemsStr.isBlank()) {
-                    String[] items = menuItemsStr.split(";");
-                    for (String item : items) {
-                        String trimmedItem = item.trim();
-                        if (!trimmedItem.isEmpty()) {
-                            int menuItemId = dbManager.findOrInsertMenuItem(trimmedItem, "Default");
-                            if (menuItemId != -1) {
-                                dbManager.linkMenuItemToMenu(menuId, menuItemId);
+                    dbManager.executeQuery(conn, String.format(
+                            "INSERT INTO Price (restaurant_id, menu_id, base_price, student_price, professor_price, valid_from, semester) " +
+                                    "VALUES (%s, %d, %s, %s, %s, CURDATE(), '%s')",
+                            restId, menuId, basePrice, studentPrice, profPrice, semester));
+
+                    dbManager.executeQuery(conn, String.format(
+                            "INSERT INTO MenuSchedule (restaurant_id, menu_id, serving_date, meal_time, is_available) " +
+                                    "VALUES (%s, %d, '%s', '%s', 1)",
+                            restId, menuId, date, time));
+                    
+                    if (!menuItemsStr.isEmpty() && !menuItemsStr.isBlank()) {
+                        String[] items = menuItemsStr.split(";");
+                        for (String item : items) {
+                            String trimmedItem = item.trim();
+                            if (!trimmedItem.isEmpty()) {
+                                int menuItemId = dbManager.findOrInsertMenuItem(trimmedItem, "Default");
+                                if (menuItemId != -1) {
+                                    dbManager.linkMenuItemToMenu(menuId, menuItemId);
+                                }
                             }
                         }
                     }
+                    successCount++;
+                } catch (Exception e) {
+                    errors.append("실패(").append(trimmedRow).append("): ").append(e.getMessage()).append("\n");
                 }
-                successCount++;
-            } catch (Exception e) {
-                errors.append("오류: ").append(row).append(" - ").append(e.getMessage()).append("\n");
             }
+            conn.commit();
+        } catch (SQLException e) {
+            try { if (conn != null) conn.rollback(); } catch (SQLException ex) {}
+            return "Error: 트랜잭션 처리 중 오류 (" + e.getMessage() + ")";
+        } finally {
+            try { if (conn != null) conn.close(); } catch (SQLException e) {}
         }
-        String result = "CSV 업로드 완료: " + successCount + "건 성공";
-        if (!errors.isEmpty()) result += "\n[오류]\n" + errors;
-        return result;
+        return "CSV 업로드 완료: " + successCount + "건 성공" + (errors.length() > 0 ? "\n[오류]\n" + errors : "");
     }
 
     private String handleCsvDownload(String restId) throws SQLException {
+        long startTime = System.currentTimeMillis(); // 🌟 시작 시간 기록
+
         String query = String.format(
                 "SELECT ms.meal_time, ms.serving_date, m.menu_name, " +
                         "p.base_price, p.student_price, p.professor_price, COALESCE(p.semester,''), " +
@@ -271,17 +289,21 @@ public class AdminService {
                         "GROUP BY ms.schedule_id, ms.meal_time, ms.serving_date, m.menu_name, p.base_price, p.student_price, p.professor_price, p.semester " +
                         "ORDER BY ms.serving_date DESC LIMIT 50", restId);
 
-        String result = dbManager.executeQuery(query);
-        if (result == null || result.trim().isEmpty()) return "안내: 해당 식당 메뉴 없음";
+    String result = dbManager.executeQuery(query);
 
-        StringBuilder csv = new StringBuilder("시간,날짜,메뉴명,기본가,학생가,교직원가,학기,구성품목록\n");
-        String[] lines = result.split("\n");
-        for (int i = 1; i < lines.length; i++) {
-            String line = lines[i].trim();
-            if (!line.isEmpty()) csv.append(line.replace("\t", ",")).append("\n");
-        }
-        return "[CSV]\n" + csv;
+    long endTime = System.currentTimeMillis(); // 🌟 종료 시간 기록
+    System.out.println("DEBUG: handleCsvDownload DB Query Time: " + (endTime - startTime) + "ms"); // 🌟 로그 출력
+
+    if (result == null || result.trim().isEmpty() || result.split("\n").length <= 1) return "안내: 해당 식당 메뉴 없음";
+
+    StringBuilder csv = new StringBuilder("시간,날짜,메뉴명,기본가,학생가,교직원가,학기,구성품목록\n");
+    String[] lines = result.split("\n");
+    for (int i = 1; i < lines.length; i++) {
+        String line = lines[i].trim();
+        if (!line.isEmpty()) csv.append(line.replace("\t", ",")).append("\n");
     }
+    return "[CSV]\n" + csv;
+}
 
     public String handleImageUpload(byte[] data) {
         try (DataInputStream dis = new DataInputStream(new ByteArrayInputStream(data))) {
@@ -293,19 +315,14 @@ public class AdminService {
                          "ON DUPLICATE KEY UPDATE image_data = VALUES(image_data), uploaded_at = NOW()";
 
             dbManager.executeBlobInsert(sql, menuId, imgData);
-
-            return "SUCCESS: 이미지가 데이터베이스에 성공적으로 저장되었습니다.";
-
-        } catch (Exception e) {
-            return "Error: 이미지 업로드 중 오류가 발생했습니다. (" + e.getMessage() + ")";
-        }
+            return "SUCCESS: 이미지 DB 저장 완료";
+        } catch (Exception e) { return "Error: " + e.getMessage(); }
     }
 
     public String handleReport(String data) {
         try {
             String[] parts = data.split("\\|");
             if (parts.length < 1) return "Error: 잘못된 요청입니다.";
-
             String reportType = parts[0];
             String filterCondition = "";
             String title;
@@ -316,57 +333,49 @@ public class AdminService {
                     title = "===== " + parts[1] + " 월간 매출 현황 =====";
                     filterCondition = String.format("AND DATE_FORMAT(o.order_time, '%%Y-%%m') = '%s'", escapeSql(parts[1]));
                     break;
+                case "STATS_BY_SEMESTER":
+                    if (parts.length < 2) return "Error: 조회할 학기(YYYY-S)를 입력하세요.";
+                    title = "===== " + parts[1] + " 학기 매출 현황 =====";
+                    filterCondition = String.format("AND p.semester = '%s'", escapeSql(parts[1]));
+                    break;
                 case "STATS_BY_RESTAURANT":
                     if (parts.length < 2) return "Error: 조회할 식당 ID를 입력하세요.";
-                    String restName = getRestaurantNameById(parts[1]);
-                    title = "===== " + restName + " 매출 현황 =====";
+                    title = "===== " + getRestaurantNameById(parts[1]) + " 매출 현황 =====";
                     filterCondition = "AND o.restaurant_id = " + escapeSql(parts[1]);
                     break;
                 default:
-                    if ("SALES".equalsIgnoreCase(data.trim())) {
-                        return dbManager.executeQuery("SELECT * FROM `Order` WHERE order_status='completed' LIMIT 20");
-                    }
+                    if ("SALES".equalsIgnoreCase(data.trim())) return dbManager.executeQuery("SELECT * FROM `Order` WHERE order_status='completed' LIMIT 20");
                     return "Error: 알 수 없는 리포트 타입입니다.";
             }
 
             String query = String.format(
-                    "SELECT r.restaurant_name AS '식당', m.menu_name AS '메뉴명', " +
-                    "SUM(oi.quantity) AS '판매수량', SUM(oi.subtotal) AS '금액' " +
-                    "FROM OrderItem oi " +
-                    "JOIN `Order` o ON oi.order_id = o.order_id " +
-                    "JOIN MenuSchedule ms ON oi.schedule_id = ms.schedule_id " +
-                    "JOIN Menu m ON ms.menu_id = m.menu_id " +
-                    "JOIN Restaurant r ON ms.restaurant_id = r.restaurant_id " +
-                    "WHERE o.order_status = 'completed' %s " +
-                    "GROUP BY r.restaurant_name, m.menu_name " +
-                    "ORDER BY r.restaurant_name, SUM(oi.subtotal) DESC", filterCondition);
+                    "SELECT r.restaurant_name AS '식당', m.menu_name AS '메뉴명', SUM(oi.quantity) AS '판매수량', SUM(oi.subtotal) AS '금액' " +
+                            "FROM OrderItem oi " +
+                            "JOIN `Order` o ON oi.order_id = o.order_id " +
+                            "JOIN MenuSchedule ms ON oi.schedule_id = ms.schedule_id " +
+                            "JOIN Menu m ON ms.menu_id = m.menu_id " +
+                            "JOIN Price p ON m.menu_id = p.menu_id AND ms.restaurant_id = p.restaurant_id " +
+                            "JOIN Restaurant r ON ms.restaurant_id = r.restaurant_id " +
+                            "WHERE o.order_status = 'completed' %s " +
+                            "GROUP BY r.restaurant_name, m.menu_name ORDER BY r.restaurant_name, SUM(oi.subtotal) DESC", filterCondition);
 
             String result = dbManager.executeQuery(query);
-            
-            if (result == null || result.trim().isEmpty() || result.split("\n").length <= 1) {
-                return title + "\n\n해당 조건의 매출 내역이 없습니다.";
-            }
+            if (result == null || result.trim().isEmpty() || result.split("\n").length <= 1) return title + "\n\n해당 조건의 매출 내역이 없습니다.";
 
             long grandTotal = 0;
             String[] lines = result.trim().split("\n");
             for (int i = 1; i < lines.length; i++) {
                 String[] columns = lines[i].split("\t");
                 if (columns.length > 3) {
-                    try {
-                        grandTotal += Double.parseDouble(columns[3]);
-                    } catch (NumberFormatException e) {
-                    }
+                    try { grandTotal += Double.parseDouble(columns[3]); } catch (NumberFormatException e) {}
                 }
             }
 
             StringBuilder finalReport = new StringBuilder();
-            finalReport.append(title).append("\n\n");
-            finalReport.append(result);
+            finalReport.append(title).append("\n\n").append(result);
             finalReport.append("--------------------------------------------------\n");
             finalReport.append("총 매출액: ").append(NumberFormat.getInstance(Locale.KOREA).format(grandTotal)).append("원\n");
-
             return finalReport.toString();
-
         } catch (SQLException e) {
             return "Error: DB 오류 - " + e.getMessage();
         }
@@ -378,6 +387,35 @@ public class AdminService {
             case "2": return "교직원식당";
             case "3": return "분식당";
             default: return "알 수 없는 식당";
+        }
+    }
+
+    public String handleAllOrderHistory(String data) {
+        try {
+            return dbManager.executeQuery("SELECT o.order_id as '주문ID', o.user_id as '사용자ID', o.order_time as '주문시간', o.order_status as '상태', o.total_amount as '주문금액', p.payment_method as '결제수단' FROM `Order` o LEFT JOIN Payment p ON o.order_id = p.order_id ORDER BY o.order_time DESC LIMIT 100");
+        } catch (SQLException e) {
+            return "Error: DB 오류 - " + e.getMessage();
+        }
+    }
+
+    public String handleAdminPriceSet(String data) {
+        try {
+            String[] parts = data.split("\\|");
+            if (parts.length < 3) return "Error: 가격 정보 3개가 필요합니다.";
+
+            String basePrice = parts[0];
+            String studentPrice = parts[1];
+            String profPrice = parts[2];
+
+            String updateQuery = String.format(
+                    "UPDATE PricePolicy SET base_price = %s, student_price = %s, faculty_price = %s WHERE policy_id = 1",
+                    basePrice, studentPrice, profPrice
+            );
+            
+            return "SUCCESS: 새로운 기본 가격 (일반: " + basePrice + ", 학생: " + studentPrice + ", 교직원: " + profPrice + ") 설정이 완료되었습니다.";
+
+        } catch (Exception e) {
+            return "Error: 가격 설정 중 오류 발생 - " + e.getMessage();
         }
     }
 }

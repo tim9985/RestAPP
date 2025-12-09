@@ -31,6 +31,8 @@ public class RequestDispatcher {
     public String handleCouponPolicy(String data) { return couponService.handlePolicy(data); }
     public String handleCouponPurchase(String data) { return couponService.handlePurchase(data); }
     public String handleCouponBalance(String data) { return couponService.handleBalance(data); }
+    public String handleAdminAllOrderHistory(String data) { return adminService.handleAllOrderHistory(data); }
+    public String handleAdminPriceSet(String data) { return adminService.handleAdminPriceSet(data); }
 
     public String handleUiRequest(String stateCode) {
         int state;
@@ -43,17 +45,24 @@ public class RequestDispatcher {
             case 4: return "💳 [결제] 1.카드 2.쿠폰 3.복합 0.주문취소 > ";
             case 5: return "🎁 [결제] 위 목록에서 쿠폰 ID 입력 (0:뒤로가기) > ";
             case 6: return "🎟️ [쿠폰] 1.내 쿠폰 조회 2.쿠폰 구매 0.뒤로 > ";
+            case 14: return "전체 주문 내역을 조회합니다. >";
             case 15: return "🖼️ 이미지 다운로드할 메뉴 ID 입력 (0: 건너뛰기) > ";
             case 61: return "\n--- 구매할 금액권 선택 ---\n1. 3,000원권\n2. 5,000원권\n3. 10,000원권\n4. 30,000원권\n🔢 선택 > ";
             case 62: return "🔢 몇 장 구매하시겠습니까? (숫자) > ";
 
-            case 10: return "\n=== 관리자 메인 ===\n1. 메뉴 관리\n2. 가격 및 쿠폰 정책\n3. 매출 및 통계\n0. 나가기\n⚙️ 선택 > ";
+            case 10: return "\n=== 관리자 메인 ===\n1. 메뉴 관리\n2. 가격 및 쿠폰 정책\n3. 매출 및 통계\n4. 전체 주문내역 조회\n0. 나가기\n⚙️ 선택 > ";
             case 11: return "\n--- 메뉴 관리 ---\n1. 메뉴 등록 (수동)\n2. 메뉴 수정 (식당선택->ID입력->항목선택)\n3. 메뉴 삭제\n4. CSV 일괄 업로드\n5. CSV 다운로드\n6. 메뉴 이미지 업로드\n0. 뒤로가기\n📝 선택 > ";
             case 12: return "💰 [가격] 1.설정 2.정책 0.뒤로 > ";
 
+            case 121: return "✏️ [가격 설정] 새 기본 가격 > ";
+            case 122: return "✏️ [가격 설정] 새 학생 가격 > ";
+            case 123: return "✏️ [가격 설정] 새 교직원 가격 > ";
+
             case 13: return "\n--- 매출/통계 ---\n1. 기간별 조회\n2. 식당별 조회\n3. 전체 주문 내역 (기존)\n0. 뒤로가기\n📈 선택 > ";
-            case 131: return "📅 [기간별 조회] 조회할 월 입력 (예: 2024-05) > ";
+            case 130: return "\n--- 기간별 조회 선택 ---\n1. 월별 조회\n2. 학기별 조회\n0. 뒤로가기\n📅 선택 > ";
+            case 131: return "📅 [월별 조회] 조회할 월 입력 (예: 2024-05) > ";
             case 132: return "🏢 [식당별 조회] 식당 선택 (1.학생 2.교직원 3.분식) > ";
+            case 133: return "🎓 [학기별 조회] 조회할 학기 입력 (예: 2024-1) > ";
 
             case 50: return "📝 [등록 1] 식당ID (1.학생 2.교직원 3.분식) > ";
             case 51: return "📝 [등록 2] 시간대 (BREAKFAST/LUNCH/DINNER) > ";
@@ -63,18 +72,20 @@ public class RequestDispatcher {
             case 55: return "📝 [등록 6] 학생 가격 > ";
             case 56: return "📝 [등록 7] 교직원 가격 > ";
             case 57: return "📝 [등록 8] 학기 (예: 2025-2) > ";
-            case 58: return "📝 [등록 9] 세부 메뉴명 (예: 연어초밥,광어초밥,김밥 / 분식당은 공백) > ";
+            case 58: return "📝 [등록 9] 세부 구성품 목록 (예: 밥,국,김치) > ";
 
-            case 800: return "✏️ [수정] 식당을 선택하세요 (1.학생 2.교직원 3.분식) > ";
+            case 800: return "✏️ [수정] 식당을 선택하세요 (1.학생 2.교직원 3.분식 0.취소) > ";
             case 80: return "✏️ [수정] 수정할 메뉴 ID를 위 목록에서 보고 입력하세요 > ";
-            case 89: return "\n🔧 [수정 항목 선택]\n1. 전체 수정 (모든 항목)\n2. 이름 수정\n3. 가격 수정\n4. 날짜 수정\n5. 시간대 수정\n0. 취소\n선택 > ";
+            case 89: return "\n🔧 [수정 항목 선택]\n1. 전체 수정\n2. 이름 수정\n3. 가격 수정\n4. 날짜 수정\n5. 시간대 수정\n6. 상세 구성품 수정\n0. 취소\n선택 > ";
 
             case 840: return "✏️ 새 메뉴명 > ";
+            case 841: return "✏️ 새 상세 구성품 목록 (예: 밥,국,김치) > ";
             case 830: return "✏️ 새 날짜 (YYYY-MM-DD) > ";
             case 820: return "✏️ 새 시간대 (BREAKFAST/LUNCH/DINNER) > ";
             case 850: return "✏️ 새 기본 가격 > ";
             case 860: return "✏️ 새 학생 가격 > ";
             case 870: return "✏️ 새 교직원 가격 > ";
+            
             case 81: return "✏️ [전체 1] 식당ID > ";
             case 82: return "✏️ [전체 2] 시간대 > ";
             case 83: return "✏️ [전체 3] 날짜 > ";
@@ -83,8 +94,11 @@ public class RequestDispatcher {
             case 86: return "✏️ [전체 6] 학생가 > ";
             case 87: return "✏️ [전체 7] 교직원가 > ";
             case 88: return "✏️ [전체 8] 학기 > ";
+            case 881: return "✏️ [전체 9] 새 상세 구성품 목록 (예: 밥,국,김치) > ";
 
-            case 90: return "🗑️ [삭제] 삭제할 메뉴 ID 입력 > ";
+            case 90: return "🗑️ [삭제] 메뉴 목록을 조회할 식당을 선택하세요 (1.학생 2.교직원 3.분식) > ";
+            case 91: return "🗑️ [삭제] 위 목록에서 삭제할 메뉴의 ID를 입력하세요 (0:취소) > ";
+
             case 60: return "📤 [CSV업로드] 식당 (1.학생 2.교직원 3.분식 0.취소) > ";
             case 65: return "📤 [CSV업로드] 데이터/경로 입력 > ";
             case 70: return "📥 [CSV다운로드] 식당 (1.학생 2.교직원 3.분식 0.취소) > ";

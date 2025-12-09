@@ -11,7 +11,7 @@ public class MiddleServer {
     private static final int LISTEN_PORT = 6000;
     private static final RequestDispatcher dispatcher = new RequestDispatcher();
 
-    public static void main(String args[]) {
+    public static void main(String []args) {
         ServerSocket listenSocket = null;
 
         try {
@@ -107,8 +107,14 @@ public class MiddleServer {
                             break;
 
                         case Protocol.TYPE_ADMIN_REQ:
-                            resultMsg = dispatcher.getAdminGuide();
-                            successType = Protocol.TYPE_SUCCESS_RES;
+                            String reqData = request.getValueAsString();
+                            if (reqData != null && reqData.startsWith("ADMIN_PRICE SET")) {
+                                resultMsg = dispatcher.handleAdminPriceSet(reqData.substring("ADMIN_PRICE SET|".length()));
+                                successType = Protocol.TYPE_SUCCESS_RES;
+                            } else {
+                                resultMsg = dispatcher.getAdminGuide();
+                                successType = Protocol.TYPE_GENERAL_RES;
+                            }
                             break;
 
                         case Protocol.TYPE_ADMIN_MENU_REQ:
@@ -134,6 +140,11 @@ public class MiddleServer {
                         case Protocol.TYPE_ADMIN_STATS_REQ:
                             resultMsg = dispatcher.handleAdminReport(request.getValueAsString());
                             successType = Protocol.TYPE_ADMIN_STATS_RES;
+                            break;
+
+                        case Protocol.TYPE_ADMIN_ALL_ORDER_REQ:
+                            resultMsg = dispatcher.handleAdminAllOrderHistory(request.getValueAsString());
+                            successType = Protocol.TYPE_ADMIN_ALL_ORDER_RES;
                             break;
 
                         default:

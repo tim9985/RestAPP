@@ -71,6 +71,10 @@ public class Protocol {
     public static final byte TYPE_ADMIN_STATS_REQ   = (byte) 0x42; // 요청 (Value: "SALES" / "VISITOR" / "ORDER_LIST")
     public static final byte TYPE_ADMIN_STATS_RES   = (byte) 0x43; // 응답 (Value: 통계 결과 String)
 
+    // 🌟 [추가] 관리자 전체 주문 내역 조회
+    public static final byte TYPE_ADMIN_ALL_ORDER_REQ = (byte) 0x44;
+    public static final byte TYPE_ADMIN_ALL_ORDER_RES = (byte) 0x45;
+
     // ============================================================
     // 🌟 [0x50 ~ 0x5F] UI 텍스트 관리 (Server-Side UI)
     // ============================================================
