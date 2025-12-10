@@ -6,7 +6,7 @@ import java.sql.SQLException;
 import java.text.NumberFormat;
 import java.util.Locale;
 
-public class AdminService {
+public class  AdminService {
     private final DbManager dbManager;
     private static final String ADMIN_MENU_GUIDE = """
             === 관리자 메뉴 ===
@@ -181,15 +181,19 @@ public class AdminService {
                     return dbManager.executeQuery("SELECT * FROM Menu ORDER BY created_at DESC LIMIT 20");
 
                 case "DELETE":
-                    if (parts.length < 2) return "Error: 삭제할 메뉴 ID 필요";
-                    String delId = parts[1];
-                    dbManager.executeQuery("DELETE FROM MenuImage WHERE menu_id=" + delId);
-                    dbManager.executeQuery("DELETE FROM Price WHERE menu_id=" + delId);
-                    dbManager.executeQuery("DELETE FROM MenuSchedule WHERE menu_id=" + delId);
-                    dbManager.executeQuery("DELETE FROM MenuComposition WHERE menu_id=" + delId);
-                    dbRes = dbManager.executeQuery("DELETE FROM Menu WHERE menu_id=" + delId);
-                    if (dbRes.contains("Rows affected: 0")) return "Error: 존재하지 않는 메뉴 ID입니다 (" + delId + ")";
-                    return "SUCCESS: 삭제 완료";
+                    if (parts.length < 2) return "Error: 삭제할 메뉴 ID가 필요합니다.";
+                    String menuIdToDeactivate = parts[1];
+
+                    // 🌟 [수정] 실제 데이터를 삭제하는 대신, is_available 컬럼을 0으로 업데이트하여 비활성화합니다.
+                    // 이렇게 하면 과거 주문 내역에는 영향을 주지 않으면서, 앞으로의 메뉴 조회나 주문에서는 제외됩니다.
+                    String updateQuery = String.format("UPDATE MenuSchedule SET is_available = 0 WHERE menu_id = %s", menuIdToDeactivate);
+                    dbRes = dbManager.executeQuery(updateQuery);
+
+                    // executeQuery가 "Rows affected: 0"을 포함하는지 확인하여, 실제로 비활성화된 메뉴가 있는지 확인합니다.
+                    if (dbRes.contains("Rows affected: 0")) {
+                        return "Error: 존재하지 않는 메뉴 ID이거나, 이미 비활성화된 메뉴입니다. (" + menuIdToDeactivate + ")";
+                    }
+                    return "SUCCESS: 메뉴(ID: " + menuIdToDeactivate + ")가 비활성화 처리되었습니다.";
 
                 default:
                     return "Error: 알 수 없는 명령 (" + action + ")";

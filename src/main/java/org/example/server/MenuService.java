@@ -74,7 +74,7 @@ public class MenuService {
                                 "JOIN MenuComposition mc ON m.menu_id = mc.menu_id " +
                                 "JOIN MenuItem mi ON mc.item_id = mi.item_id " +
                                 "JOIN Price p ON m.menu_id = p.menu_id AND ms.restaurant_id = p.restaurant_id " +
-                                "WHERE r.restaurant_type = '%s' AND ms.serving_date = '%s' ",
+                                "WHERE r.restaurant_type = '%s' AND ms.serving_date = '%s' AND ms.is_available = 1 ",
                         timeColumn, menuNameColumn, priceColumns, restaurantTypeLower, date
                 );
 
@@ -97,7 +97,7 @@ public class MenuService {
                                 "JOIN MenuSchedule ms ON r.restaurant_id = ms.restaurant_id " +
                                 "JOIN Menu m ON ms.menu_id = m.menu_id " +
                                 "JOIN Price p ON m.menu_id = p.menu_id AND r.restaurant_id = p.restaurant_id " +
-                                "WHERE r.restaurant_type = '%s' AND ms.serving_date = '%s' ",
+                                "WHERE r.restaurant_type = '%s' AND ms.serving_date = '%s' AND ms.is_available = 1  ",
                         timeColumn, priceColumns, restaurantTypeLower, date
                 );
 

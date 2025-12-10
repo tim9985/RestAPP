@@ -206,7 +206,7 @@ public class ClientApp {
         else if (menuState == 1 || menuState == 2) {
             String rest = getRestaurantType(input);
             if (rest == null) { if("0".equals(input)) menuState=0; return null; }
-            String payload = String.format("TOKEN:%s RESTAURANT:%s DATE:%s TIME:ALL", authToken, rest, LocalDate.now().toString());
+            String payload = String.format("TOKEN:%s RESTAURANT:%s DATE:%s TIME:ALL STATUS:AVAILABLE", authToken, rest, LocalDate.now().toString());
             TlvPacket pkt = new TlvPacket(Protocol.TYPE_MENU_LIST_REQ, payload);
             if (menuState == 1) menuState = 15;
             else menuState = 3;
@@ -272,7 +272,10 @@ public class ClientApp {
 
         else if (menuState == 61) {
             // ❌ 기존 코드: 1~4까지만 입력 가능하도록 제한되어 있어, 새로운 쿠폰 ID(5 이상) 입력 시 작동 안 함
-            // if (!input.matches("[1-4]")) return null;
+            if ("0".equals(input)) {
+                menuState = 6; // 이전 단계(쿠폰 관리 메인)로 돌아감
+                return null;
+            }
 
             // 🌟 [수정 코드] 숫자라면 무엇이든 입력 가능하도록 변경 (\d+)
             if (!input.matches("\\d+")) {
@@ -280,18 +283,22 @@ public class ClientApp {
                 return null;
             }
 
-            tempRestId = input; // 입력받은 쿠폰 ID 저장
+            tempRestId = input;
             menuState = 62;     // 수량 입력 단계로 이동
             return null;        // null을 리턴해야 메인 루프가 다시 돌면서 62번 UI(수량 질문)를 출력함
         }
         else if (menuState == 62) {
-            if ("0".equals(input)) { menuState = 6; return null; }
+            if ("0".equals(input)) {
+                menuState = 61; // 이전 단계(쿠폰 종류 선택)로 돌아감
+                return null;
+            }
             if (!input.matches("\\d+")) return null;
 
             menuState = 6; // 완료 후 쿠폰 메인으로
             // POLICY 파라미터에 위에서 입력받은 ID를 넣어서 보냄
             return new TlvPacket(Protocol.TYPE_GENERAL_REQ, String.format("COUPON_BUY TOKEN:%s POLICY:%s COUNT:%s", authToken, tempRestId, input));
         }
+
 
         else if (menuState >= 10) return handleAdminFlow(input);
 
@@ -313,7 +320,9 @@ public class ClientApp {
             switch(input) {
                 case "1": currentAdminAction="SET"; menuState=50; return null;
                 case "2": currentAdminAction="UPDATE"; menuState=800; return null;
+                // ▼▼▼▼▼▼▼▼▼▼ 이 부분을 90으로 수정하세요 ▼▼▼▼▼▼▼▼▼▼
                 case "3": currentAdminAction="DELETE"; menuState=90; return null;
+                // ▲▲▲▲▲▲▲▲▲▲ 여기까지 수정 ▲▲▲▲▲▲▲▲▲▲
                 case "4": currentAdminAction="UPLOAD"; menuState=60; return null;
                 case "5": currentAdminAction="GET_CSV"; menuState=70; return null;
                 case "6": currentAdminAction="IMG_UPLOAD"; menuState=95; return null;
@@ -406,7 +415,7 @@ public class ClientApp {
             if (!input.matches("[1-3]")) { if("0".equals(input)) { menuState=11; return null; } System.out.println("⚠️ 1~3 선택"); return null; }
             tempRestId = input;
             currentAdminAction = "UPDATE_SHOW_LIST";
-            return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, "LIST_BY_REST|" + input);
+            return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, "LIST_BY_REST|" + input + "|STATUS:AVAILABLE");
         }
         if (menuState == 80) {
             if ("0".equals(input)) {
@@ -511,7 +520,7 @@ public class ClientApp {
             menuState=11;
             return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, "GET_CSV|" + tempRestId);
         }
-        if (menuState == 90) {
+        if (menuState == 90) { // 🗑️ [삭제] 메뉴 목록을 조회할 식당을 선택하세요
             if (!input.matches("[1-3]")) {
                 if ("0".equals(input)) {
                     menuState = 11;
@@ -521,10 +530,11 @@ public class ClientApp {
                 System.out.println("⚠️ 1~3 사이의 숫자를 입력하세요.");
                 return null;
             }
-            currentAdminAction = "DELETE_SHOW_LIST";
+            currentAdminAction = "DELETE_SHOW_LIST"; // 응답 처리를 위한 플래그 설정
+            // '수정' 때와 동일한 서버 요청(LIST_BY_REST)을 재사용하여 메뉴 목록을 요청합니다.
             return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, "LIST_BY_REST|" + input);
         }
-        if (menuState == 91) {
+        if (menuState == 91) { // 🗑️ [삭제] 위 목록에서 삭제할 메뉴의 ID를 입력하세요
             if ("0".equals(input)) {
                 menuState = 11;
                 currentAdminAction = null;
@@ -538,8 +548,9 @@ public class ClientApp {
                 System.out.println("❌ 없는 메뉴ID입니다. 목록에서 ID를 확인해주세요.");
                 return null;
             }
-            menuState = 11;
+            menuState = 11; // 완료 후 메뉴 관리로 복귀
             currentAdminAction = null;
+            // 서버에 최종적으로 '비활성화' 요청을 보냅니다.
             return new TlvPacket(Protocol.TYPE_ADMIN_MENU_REQ, "DELETE|" + input);
         }
         if (menuState == 95) {
@@ -609,15 +620,15 @@ public class ClientApp {
         String msg = res.getValueAsString();
 
         if (("UPDATE_SHOW_LIST".equals(currentAdminAction) || "DELETE_SHOW_LIST".equals(currentAdminAction)) && res.type == Protocol.TYPE_SUCCESS_RES) {
-            System.out.println("\n" + msg);
-            extractMenuIds(msg); 
+            System.out.println("\n" + msg); // 서버로부터 받은 메뉴 리스트 출력
+            extractMenuIds(msg); // 🌟 삭제할 ID 유효성 검사를 위해 목록에서 ID 추출
 
             if ("UPDATE_SHOW_LIST".equals(currentAdminAction)) {
-                menuState = 80; 
-            } else { 
-                menuState = 91; 
+                menuState = 80; // '수정'일 경우 -> ID 입력(80)으로
+            } else {
+                menuState = 91; // '삭제'일 경우 -> ID 입력(91)으로
             }
-            currentAdminAction = null; 
+            currentAdminAction = null; // 플래그 초기화
             return;
         }
 

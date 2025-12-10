@@ -59,9 +59,9 @@ public class DbManager {
         }
     }
 
-    public void executeUpdate(Connection conn, String query) throws SQLException {
+    public int executeUpdate(Connection conn, String query) throws SQLException {
         try (Statement stmt = conn.createStatement()) {
-            stmt.executeUpdate(query);
+            return stmt.executeUpdate(query);
         }
     }
 

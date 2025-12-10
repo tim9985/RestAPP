@@ -47,7 +47,7 @@ public class OrderService {
                             "FROM MenuSchedule ms " +
                             "JOIN Price p ON ms.menu_id = p.menu_id AND ms.restaurant_id = p.restaurant_id " +
                             "WHERE ms.schedule_id = %s " +
-                            "AND ms.serving_date = CURDATE()", // 오늘 날짜 검증
+                            "AND ms.serving_date = CURDATE() AND ms.is_available = 1", // 오늘 날짜 검증
                     targetPriceCol, scheduleId);
 
             String checkResult = dbManager.executeQuery(checkQuery);
