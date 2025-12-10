@@ -9,7 +9,7 @@ import java.util.Set;
 
 public class ClientApp {
 
-    private static final String MIDDLE_SERVER_HOST = "172.30.82.145";
+    private static final String MIDDLE_SERVER_HOST = "172.30.95.179";
     private static final int MIDDLE_SERVER_PORT = 6000;
 
     private static Socket cliSocket = null;
