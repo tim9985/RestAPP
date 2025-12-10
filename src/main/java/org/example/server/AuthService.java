@@ -45,15 +45,19 @@ public class AuthService {
         }
     }
 
+    public String handleLogout(String data){
+        return "LOGOUT_SUCCESS";
+    }
+
     private String createMenuForRole(String role) {
         StringBuilder sb = new StringBuilder();
         sb.append("\n=== ").append(role).append(" Service ===\n");
         if ("STUDENT".equalsIgnoreCase(role)) {
-            sb.append("1. 식당 선택 및 메뉴 조회\n2. 주문 하기\n3. 결제 상태 확인\n4. 쿠폰 구매 및 잔액 조회\n");
+            sb.append("1. 식당 선택 및 메뉴 조회\n2. 주문 하기\n3. 결제 상태 확인\n4. 쿠폰 구매 및 잔액 조회\n0. 로그아웃\n");
         } else if ("ADMIN".equalsIgnoreCase(role)) {
-            sb.append("1. 메뉴 조회\n2. 주문하기\n3. 결제 확인\n4. 관리자 메뉴\n");
+            sb.append("1. 메뉴 조회\n2. 주문하기\n3. 결제 확인\n4. 관리자 메뉴\n0. 로그아웃\n");
         } else {
-            sb.append("1. 식당 선택 및 메뉴 조회\n2. 주문 하기\n3. 결제 상태 확인\n4. 쿠폰 구매 및 잔액 조회\n");
+            sb.append("1. 식당 선택 및 메뉴 조회\n2. 주문 하기\n3. 결제 상태 확인\n4. 쿠폰 구매 및 잔액 조회\n0. 로그아웃\n");
         }
         return sb.toString();
     }

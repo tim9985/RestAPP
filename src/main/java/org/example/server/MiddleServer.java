@@ -59,6 +59,11 @@ public class MiddleServer {
                             successType = Protocol.TYPE_LOGIN_RES;
                             break;
 
+                        case Protocol.TYPE_LOGOUT_REQ:
+                            resultMsg = dispatcher.handleLogout(request.getValueAsString());
+                            successType = Protocol.TYPE_LOGOUT_RES;
+                            break;
+
                         case Protocol.TYPE_MENU_LIST_REQ:
                             resultMsg = dispatcher.handleMenuList(request.getValueAsString());
                             successType = Protocol.TYPE_MENU_LIST_RES;

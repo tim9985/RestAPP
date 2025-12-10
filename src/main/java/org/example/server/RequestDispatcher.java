@@ -17,6 +17,7 @@ public class RequestDispatcher {
     }
 
     public String handleLogin(String data) { return authService.handleLogin(data); }
+    public String handleLogout(String data) { return authService.handleLogout(data); }
     public String handleMenuList(String data) { return menuService.handleMenuList(data); }
     public byte[] handleImageDownload(String data) { return menuService.handleImageDownload(data); }
     public String handleOrder(String data) { return orderService.handleOrder(data); }

@@ -9,6 +9,8 @@ public class Protocol {
     public static final byte TYPE_LOGIN_REQ         = (byte) 0x01; // 로그인 요청 (Value: "ID PW")
     public static final byte TYPE_LOGIN_RES         = (byte) 0x02; // 로그인 응답 (Value: "SUCCESS [ROLE] [TOKEN]")
     public static final byte TYPE_SUCCESS_RES       = (byte) 0x03; // 단순 성공 응답 (Value: "OK" or 메시지)
+    public static final byte TYPE_LOGOUT_REQ        = (byte) 0x04;
+    public static final byte TYPE_LOGOUT_RES        = (byte) 0x05;
 
     // ============================================================
     // [0x10 ~ 0x1F] 사용자 - 메뉴 및 이미지 (User - Menu & Image)

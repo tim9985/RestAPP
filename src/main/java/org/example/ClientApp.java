@@ -98,13 +98,20 @@ public class ClientApp {
 
     private static void printPrompt() {
         System.out.println();
-        if (!isLoggedIn) { System.out.print("🔒 로그인 (ID PWD) > "); return; }
-
-        if (menuState == 0) {
-            System.out.print("👤 [" + userRole + "] 1.메뉴조회 2.주문 3.결제확인" +
-                    ("ADMIN".equals(userRole) ? " 4.관리자" : " 4.전체내역 5.쿠폰관리") + " > ");
+        if (!isLoggedIn) {
+            System.out.print("👤 1.로그인 0.종료 > "); // 로그인/종료 메뉴 추가
             return;
         }
+        if (!isLoggedIn) { System.out.print("🔒 로그인 (ID PWD) > "); return; }
+
+        //[12/10일자 menuState==0 - 로그아웃 기능 추가하도록 수정--------------------------------------------------
+        if (menuState == 0) {
+            // ▼▼▼ 이 줄을 수정합니다. ▼▼▼
+            System.out.print("👤 [" + userRole + "] 1.메뉴조회 2.주문 3.결제확인" +
+                    ("ADMIN".equals(userRole) ? " 4.관리자" : " 4.전체내역 5.쿠폰관리") + " 0.로그아웃 > "); // 🌟 0.로그아웃 추가
+            return;
+        }
+
         if (menuState == 15) {
             System.out.print("🖼️ 이미지 다운로드할 메뉴 ID 입력 (0: 건너뛰기) > ");
             return;
@@ -155,9 +162,24 @@ public class ClientApp {
 
     private static TlvPacket createRequestPacket(String input, Scanner scanner) {
         if (!isLoggedIn) {
-            String[] parts = input.split("\\s+");
-            if (parts.length == 2) return new TlvPacket(Protocol.TYPE_LOGIN_REQ, "ID:" + parts[0] + " PWD:" + parts[1]);
-            System.out.println("⚠️ ID 암호 입력"); return null;
+            switch (input) {
+                case "1": // 1.로그인 선택
+                    System.out.print("🔒 ID PWD 입력 > ");
+                    String loginInput = scanner.nextLine().trim();
+                    String[] parts = loginInput.split("\\s+");
+                    if (parts.length == 2) {
+                        return new TlvPacket(Protocol.TYPE_LOGIN_REQ, "ID:" + parts[0] + " PWD:" + parts[1]);
+                    }
+                    System.out.println("⚠️ ID 암호 형식 오류.");
+                    return null;
+                case "0": // 0.종료 선택
+                    System.out.println("👋 종료합니다.");
+                    System.exit(0); // 프로그램 종료
+                    return null;
+                default:
+                    System.out.println("⚠️ 잘못된 선택입니다. (1: 로그인, 0: 종료)");
+                    return null;
+            }
         }
 
         if (menuState == 0) {
@@ -173,6 +195,9 @@ public class ClientApp {
                     else return new TlvPacket(Protocol.TYPE_GENERAL_REQ, "ORDER_LIST TOKEN:" + authToken);
                 case "5":
                     if (!"ADMIN".equalsIgnoreCase(userRole)) { menuState = 6; return null; }
+                    return null;
+                case "0": // 🌟 로그아웃 처리 추가
+                    logout();
                     return null;
                 default: System.out.println("⚠️ 잘못된 선택입니다."); return null;
             }
@@ -733,5 +758,20 @@ public class ClientApp {
         if("1".equals(input)) return "STUDENT"; if("2".equals(input)) return "FACULTY"; if("3".equals(input)) return "SNACK";
         if(!"0".equals(input)) System.out.println("⚠️ 잘못된 입력");
         return null;
+    }
+
+    private static void logout() {
+        isLoggedIn = false;
+        authToken = null;
+        userRole = null;
+        menuState = 0;
+        validMenuIds.clear();
+        tempOrderId = null;
+        tempPayMethod = null;
+        tempMenuId = null;
+        currentAdminAction = null;
+        tempRestId = tempMealTime = tempDate = tempMenuName = tempBasePrice = tempStudentPrice = tempProfPrice = tempSemester = null;
+        tempCsvFileName = null;
+        System.out.println("👋 로그아웃 되었습니다.");
     }
 }
