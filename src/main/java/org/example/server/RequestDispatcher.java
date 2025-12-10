@@ -34,6 +34,7 @@ public class RequestDispatcher {
     public String handleAdminAllOrderHistory(String data) { return adminService.handleAllOrderHistory(data); }
     public String handleAdminPriceSet(String data) { return adminService.handleAdminPriceSet(data); }
     public String handleAdminAllPaymentHistory(String data) { return adminService.handleAllPaymentHistory(data); }
+    public String handleBuyableCoupons(String data) { return couponService.getBuyableCoupons(data); }
 
     public String handleUiRequest(String stateCode) {
         int state;
@@ -48,7 +49,7 @@ public class RequestDispatcher {
             case 6: return "🎟️ [쿠폰] 1.내 쿠폰 조회 2.쿠폰 구매 0.뒤로 > ";
             case 14: return "전체 주문 내역을 조회합니다. >";
             case 15: return "🖼️ 이미지 다운로드할 메뉴 ID 입력 (0: 건너뛰기) > ";
-            case 61: return "\n--- 구매할 금액권 선택 ---\n1. 3,000원권\n2. 5,000원권\n3. 10,000원권\n4. 30,000원권\n🔢 선택 > ";
+            case 61: return "🔢 목록에서 구매할 '쿠폰 ID'를 입력하세요 (0:취소) > ";
             case 62: return "🔢 몇 장 구매하시겠습니까? (숫자) > ";
 
             case 10: return "\n=== 관리자 메인 ===\n1. 메뉴 관리\n2. 학기별 가격 및 쿠폰 관리\n3. 매출 및 통계\n4. 전체 주문내역 조회\n5. 전체 결제 조회\n0. 나가기\n⚙️ 선택 > ";
@@ -61,11 +62,16 @@ public class RequestDispatcher {
             case 124: return "🎓 [가격 설정] 적용 시작 학기 (예: 2024-2) > ";
             case 125: return "💰 [가격 설정] 인상/인하 가격 (예: 1000, -500) > ";
 
-            case 13: return "\n--- 매출/통계 ---\n1. 기간별 조회\n2. 식당별 조회\n3. 전체 주문 내역 (기존)\n0. 뒤로가기\n📈 선택 > ";
+            case 13: return "\n--- 매출/통계 ---\n1. 기간별 조회\n2. 식당별 조회\n0. 뒤로가기\n📈 선택 > ";
             case 130: return "\n--- 기간별 조회 선택 ---\n1. 월별 조회\n2. 학기별 조회\n0. 뒤로가기\n📅 선택 > ";
             case 131: return "📅 [월별 조회] 조회할 월 입력 (예: 2024-05) > ";
             case 132: return "🏢 [식당별 조회] 식당 선택 (1.학생 2.교직원 3.분식) > ";
             case 133: return "🎓 [학기별 조회] 조회할 학기 입력 (예: 2024-1) > ";
+
+
+            case 72: return "\n--- 쿠폰 관리 ---\n1. 신규 정책 등록\n2. 쿠폰 정책 목록\n0. 뒤로가기\n🎟️ 선택 > ";
+            case 73: return "💵 [신규 쿠폰] 쿠폰 가격 입력 (숫자만) > ";
+            case 74: return "⏳ [신규 쿠폰] 유효 기간(일) 입력 (예: 30) > ";
 
             case 50: return "📝 [등록 1] 식당ID (1.학생 2.교직원 3.분식) > ";
             case 51: return "📝 [등록 2] 시간대 (BREAKFAST/LUNCH/DINNER) > ";

@@ -96,7 +96,9 @@ public class MiddleServer {
                                 resultMsg = dispatcher.handleOrderHistory(genData);
                             } else if (genData.contains("COUPON_LIST")) {
                                 resultMsg = dispatcher.handleCouponBalance(genData);
-                            } else if (genData.contains("COUPON_BUY")) {
+                            } else if (genData.contains("GET_BUYABLE_COUPONS")) {
+                                resultMsg = dispatcher.handleBuyableCoupons(genData);
+                            }else if (genData.contains("COUPON_BUY")) {
                                 resultMsg = dispatcher.handleCouponPurchase(genData);
                             } else if (genData.contains("ORDER_CANCEL")) {
                                 resultMsg = dispatcher.handleOrderCancel(genData);

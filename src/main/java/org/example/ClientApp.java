@@ -232,17 +232,39 @@ public class ClientApp {
 
         else if (menuState == 6) {
             if ("1".equals(input)) return new TlvPacket(Protocol.TYPE_GENERAL_REQ, "COUPON_LIST TOKEN:" + authToken);
-            if ("2".equals(input)) { menuState = 61; return null; }
+            if ("2".equals(input)) {
+                System.out.println("🔄 구매 가능 목록 조회 중...");
+                // 61번 상태로 가기 전에 목록을 요청하는 패킷을 보냄 (응답을 받으면 61번 상태가 됨)
+                // TYPE_GENERAL_REQ에 새로운 키워드를 실어 보냅니다.
+                // 주의: 서버의 handleRequest(Dispatcher)가 'GET_BUYABLE_COUPONS'를 처리하도록 해야 함.
+                // 만약 RequestDispatcher에 별도 분기가 없다면, 아래 로직을 위해
+                // RequestDispatcher에 case 처리를 추가하거나, 기존 handleCouponBalance 등을 재활용해야 합니다.
+                // 여기서는 가장 간단하게 새로운 커맨드를 보낸다고 가정합니다.
+                return new TlvPacket(Protocol.TYPE_GENERAL_REQ, "GET_BUYABLE_COUPONS");
+            }
             if ("0".equals(input)) { menuState = 0; return null; }
         }
 
         else if (menuState == 61) {
-            if (!input.matches("[1-4]")) return null;
-            tempRestId = input; menuState = 62; return null;
+            // ❌ 기존 코드: 1~4까지만 입력 가능하도록 제한되어 있어, 새로운 쿠폰 ID(5 이상) 입력 시 작동 안 함
+            // if (!input.matches("[1-4]")) return null;
+
+            // 🌟 [수정 코드] 숫자라면 무엇이든 입력 가능하도록 변경 (\d+)
+            if (!input.matches("\\d+")) {
+                System.out.println("⚠️ 올바른 숫자 ID를 입력하세요.");
+                return null;
+            }
+
+            tempRestId = input; // 입력받은 쿠폰 ID 저장
+            menuState = 62;     // 수량 입력 단계로 이동
+            return null;        // null을 리턴해야 메인 루프가 다시 돌면서 62번 UI(수량 질문)를 출력함
         }
         else if (menuState == 62) {
+            if ("0".equals(input)) { menuState = 6; return null; }
             if (!input.matches("\\d+")) return null;
-            menuState = 6;
+
+            menuState = 6; // 완료 후 쿠폰 메인으로
+            // POLICY 파라미터에 위에서 입력받은 ID를 넣어서 보냄
             return new TlvPacket(Protocol.TYPE_GENERAL_REQ, String.format("COUPON_BUY TOKEN:%s POLICY:%s COUNT:%s", authToken, tempRestId, input));
         }
 
@@ -257,7 +279,7 @@ public class ClientApp {
                 case "1": menuState = 11; return null;
                 case "2": menuState = 12; return null;
                 case "3": menuState = 13; return null;
-                case "4": menuState = 14; return new TlvPacket(Protocol.TYPE_ADMIN_ALL_ORDER_REQ, "");
+                case "4": return new TlvPacket(Protocol.TYPE_ADMIN_ALL_ORDER_REQ, "");
                 case "5": return new TlvPacket(Protocol.TYPE_ADMIN_ALL_PAYMENT_REQ, "");
                 case "0": menuState = 0; return null;
             }
@@ -276,7 +298,7 @@ public class ClientApp {
         else if (menuState == 12) {
             switch(input) {
                 case "1": menuState = 124; return null; // 학기별 가격 설정 시작
-                case "2": menuState = 10; return new TlvPacket(Protocol.TYPE_ADMIN_COUPON_REQ, "POLICY_CHECK");
+                case "2": menuState = 72 ; return null;
                 case "0": menuState = 10; return null;
             }
         }
@@ -300,7 +322,6 @@ public class ClientApp {
             switch(input) {
                 case "1": menuState = 130; return null;
                 case "2": menuState = 132; return null;
-                case "3": menuState = 10; return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "SALES");
                 case "0": menuState = 10; return null;
             }
         }
@@ -318,6 +339,43 @@ public class ClientApp {
             return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "STATS_BY_RESTAURANT|" + input);
         }
         else if (menuState == 133) { menuState = 10; return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "STATS_BY_SEMESTER|" + input); }
+        // 2. 쿠폰 관리 메뉴 (72) - 신규 등록 or 목록 조회
+        else if (menuState == 72) {
+            switch(input) {
+                case "1": // 신규 정책 등록 -> 가격 입력 단계로 이동
+                    menuState = 73;
+                    return null;
+                case "2": // 쿠폰 정책 목록 조회
+                    // 상태는 72(쿠폰관리 메뉴)로 유지하여 목록 출력 후 다시 메뉴를 볼 수 있게 함
+                    return new TlvPacket(Protocol.TYPE_ADMIN_COUPON_REQ, "LIST_POLICIES");
+                case "0": // 뒤로가기
+                    menuState = 12;
+                    return null;
+            }
+        }
+
+        // 3. 신규 등록: 가격 입력 (73)
+        else if (menuState == 73) {
+            if ("0".equals(input)) { menuState = 72; return null; } // 취소
+            if (!input.matches("\\d+")) { System.out.println("⚠️ 숫자만 입력하세요."); return null; }
+
+            tempBasePrice = input; // 가격을 임시 변수에 저장
+            menuState = 74;        // 유효기간 입력 단계로 이동
+            return null;
+        }
+
+        // 4. 신규 등록: 유효기간 입력 및 서버 전송 (74)
+        else if (menuState == 74) {
+            if ("0".equals(input)) { menuState = 72; return null; } // 취소
+            if (!input.matches("\\d+")) { System.out.println("⚠️ 숫자만 입력하세요."); return null; }
+
+            String expireDay = input;
+            menuState = 72; // 등록 완료 후 쿠폰 관리 메뉴로 복귀
+
+            // 서버로 [ADD_POLICY | 가격 | 유효기간] 전송
+            return new TlvPacket(Protocol.TYPE_ADMIN_COUPON_REQ,
+                    "ADD_POLICY|" + tempBasePrice + "|" + expireDay);
+        }
 
         if (menuState == 800) {
             if (!input.matches("[1-3]")) { if("0".equals(input)) { menuState=11; return null; } System.out.println("⚠️ 1~3 선택"); return null; }
@@ -515,12 +573,9 @@ public class ClientApp {
         return null;
     }
 
-    // ▼▼▼▼▼▼▼▼▼▼ 이 메소드 전체를 복사해서 기존 processServerResponse 메소드를 대체하세요 ▼▼▼▼▼▼▼▼▼▼
-
     private static void processServerResponse(DataInputStream dis) throws IOException {
         TlvPacket res = TlvPacket.receive(dis);
 
-        // 이미지 응답은 별도 처리
         if (res.type == Protocol.TYPE_IMG_DOWN_RES) {
             saveImageFile(res.value);
             return;
@@ -528,16 +583,16 @@ public class ClientApp {
 
         String msg = res.getValueAsString();
 
-        // '수정' 또는 '삭제'를 위해 메뉴 목록을 받은 경우의 특별 처리
         if (("UPDATE_SHOW_LIST".equals(currentAdminAction) || "DELETE_SHOW_LIST".equals(currentAdminAction)) && res.type == Protocol.TYPE_SUCCESS_RES) {
-            System.out.println("\n" + msg); // 서버로부터 받은 메뉴 리스트 출력
+            System.out.println("\n" + msg);
+            extractMenuIds(msg); 
 
             if ("UPDATE_SHOW_LIST".equals(currentAdminAction)) {
-                menuState = 80; // '수정'일 경우 -> ID 입력(80)으로
-            } else {
-                menuState = 90; // '삭제'일 경우 -> ID 입력(90)으로
+                menuState = 80; 
+            } else { 
+                menuState = 91; 
             }
-            currentAdminAction = null; // 플래그 초기화
+            currentAdminAction = null; 
             return;
         }
 
@@ -562,10 +617,10 @@ public class ClientApp {
                 if (msg.contains("SUCCESS")) {
                     System.out.println("🧾 [주문생성] 주문번호: " + msg.split("ORDER_ID:")[1].split("\\s+")[0]);
                     tempOrderId = msg.split("ORDER_ID:")[1].split("\\s+")[0];
-                    menuState = 4; // 결제 단계로 이동
+                    menuState = 4; 
                 } else {
                     System.out.println("❌ " + msg);
-                    menuState = 0; // 주문 실패 시 메인으로
+                    menuState = 0; 
                 }
                 break;
 
@@ -576,29 +631,41 @@ public class ClientApp {
                 } else {
                     System.out.println("\n" + msg);
                     if (res.type == Protocol.TYPE_PAYMENT_RES) {
-                        menuState = 0; // 결제 성공 시 메인으로
+                        menuState = 0; 
                         tempOrderId = null;
                         tempPayMethod = null;
+                    }else if (msg.contains("COUPON_PURCHASE_SUCCESS")) {
+                        menuState = 6;
                     }
                 }
                 break;
 
-            // 🌟 [핵심 수정] 에러 처리 로직 추가
             case Protocol.TYPE_ERROR:
                 System.out.println("❌ 오류: " + msg);
-                // 결제 시도 중(쿠폰 선택, 쿠폰 ID 입력) 발생한 오류일 경우
                 if (menuState == 4 || menuState == 5) {
                     System.out.println("🔄 결제 방법을 다시 선택해주세요.");
-                    menuState = 4; // 결제 방법 선택 단계로 복귀
+                    menuState = 4; 
                     tempPayMethod = null;
+                } else if (menuState == 61 || menuState == 62) { // 🌟 쿠폰 구매 중 오류 (잘못된 ID 등)
+                    System.out.println("🔄 쿠폰 메뉴로 돌아갑니다.");
+                    menuState = 6;
                 }
-                // 관리자 메뉴 등록/수정 중 오류일 경우
                 else if (menuState >= 50 || menuState >= 80 || menuState == 800) {
-                    menuState = 11; // 메뉴 관리 메뉴로 복귀
+                    menuState = 11; 
                 }
-                // 그 외의 경우 메인 메뉴로
                 else {
                     menuState = 0;
+                }
+                break;
+            case Protocol.TYPE_GENERAL_RES:
+                // 쿠폰 목록을 받았을 경우 (헤더 텍스트로 식별)
+                if (msg.contains("[구매 가능 쿠폰 목록]")) {
+                    System.out.println("\n" + msg);
+                    menuState = 61; // 🌟 핵심: 여기서 상태를 61(ID입력)로 변경해야 다음 입력이 ID로 처리됨
+                }
+                // 내 쿠폰 목록 조회 등 일반적인 경우
+                else {
+                    System.out.println("\n" + msg);
                 }
                 break;
 

@@ -42,10 +42,10 @@ public class AdminService {
                             "WHEN ms.meal_time = 'lunch' THEN '점심(11:00~14:00)' " +
                             "WHEN ms.meal_time = 'dinner' THEN '저녁(17:00~19:00)' " +
                             "ELSE ms.meal_time END";
-                    
+
                     String priceColumns = "CONCAT(FORMAT(p.base_price,0),'원') as '기본가', " +
-                                          "CONCAT(FORMAT(p.student_price,0),'원') as '학생가', " +
-                                          "CONCAT(FORMAT(p.professor_price,0),'원') as '교직원가'";
+                            "CONCAT(FORMAT(p.student_price,0),'원') as '학생가', " +
+                            "CONCAT(FORMAT(p.professor_price,0),'원') as '교직원가'";
 
                     return dbManager.executeQuery(
                             "SELECT m.menu_id as 'ID', m.menu_name as '메뉴명', " +
@@ -108,7 +108,7 @@ public class AdminService {
 
                     dbManager.executeQuery(String.format("UPDATE Price SET restaurant_id=%s, base_price=%s, student_price=%s, professor_price=%s, semester='%s' WHERE menu_id=%s", updRestId, updBaseP, updStuP, updFacP, updSemester, updMenuId));
                     dbManager.executeQuery(String.format("UPDATE MenuSchedule SET restaurant_id=%s, serving_date='%s', meal_time='%s' WHERE menu_id=%s", updRestId, updDate, updTime, updMenuId));
-                    
+
                     dbManager.executeQuery("DELETE FROM MenuComposition WHERE menu_id=" + updMenuId);
                     if (!updMenuItemsStr.isEmpty() && !updMenuItemsStr.isBlank()) {
                         String[] items = updMenuItemsStr.split(",");
@@ -245,7 +245,7 @@ public class AdminService {
                             "INSERT INTO MenuSchedule (restaurant_id, menu_id, serving_date, meal_time, is_available) " +
                                     "VALUES (%s, %d, '%s', '%s', 1)",
                             restId, menuId, date, time));
-                    
+
                     if (!menuItemsStr.isEmpty() && !menuItemsStr.isBlank()) {
                         String[] items = menuItemsStr.split(";");
                         for (String item : items) {
@@ -289,21 +289,21 @@ public class AdminService {
                         "GROUP BY ms.schedule_id, ms.meal_time, ms.serving_date, m.menu_name, p.base_price, p.student_price, p.professor_price, p.semester " +
                         "ORDER BY ms.serving_date DESC LIMIT 50", restId);
 
-    String result = dbManager.executeQuery(query);
+        String result = dbManager.executeQuery(query);
 
-    long endTime = System.currentTimeMillis(); // 🌟 종료 시간 기록
-    System.out.println("DEBUG: handleCsvDownload DB Query Time: " + (endTime - startTime) + "ms"); // 🌟 로그 출력
+        long endTime = System.currentTimeMillis(); // 🌟 종료 시간 기록
+        System.out.println("DEBUG: handleCsvDownload DB Query Time: " + (endTime - startTime) + "ms"); // 🌟 로그 출력
 
-    if (result == null || result.trim().isEmpty() || result.split("\n").length <= 1) return "안내: 해당 식당 메뉴 없음";
+        if (result == null || result.trim().isEmpty() || result.split("\n").length <= 1) return "안내: 해당 식당 메뉴 없음";
 
-    StringBuilder csv = new StringBuilder("시간,날짜,메뉴명,기본가,학생가,교직원가,학기,구성품목록\n");
-    String[] lines = result.split("\n");
-    for (int i = 1; i < lines.length; i++) {
-        String line = lines[i].trim();
-        if (!line.isEmpty()) csv.append(line.replace("\t", ",")).append("\n");
+        StringBuilder csv = new StringBuilder("시간,날짜,메뉴명,기본가,학생가,교직원가,학기,구성품목록\n");
+        String[] lines = result.split("\n");
+        for (int i = 1; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (!line.isEmpty()) csv.append(line.replace("\t", ",")).append("\n");
+        }
+        return "[CSV]\n" + csv;
     }
-    return "[CSV]\n" + csv;
-}
 
     public String handleImageUpload(byte[] data) {
         try (DataInputStream dis = new DataInputStream(new ByteArrayInputStream(data))) {
@@ -312,7 +312,7 @@ public class AdminService {
             dis.readFully(imgData);
 
             String sql = "INSERT INTO MenuImage (menu_id, image_data, uploaded_at) VALUES (?, ?, NOW()) " +
-                         "ON DUPLICATE KEY UPDATE image_data = VALUES(image_data), uploaded_at = NOW()";
+                    "ON DUPLICATE KEY UPDATE image_data = VALUES(image_data), uploaded_at = NOW()";
 
             dbManager.executeBlobInsert(sql, menuId, imgData);
             return "SUCCESS: 이미지 DB 저장 완료";
@@ -393,16 +393,16 @@ public class AdminService {
     public String handleAllOrderHistory(String data) {
         try {
             String query = "SELECT o.order_id as '주문ID', o.user_id as '사용자ID', " +
-                           "GROUP_CONCAT(m.menu_name SEPARATOR ', ') as '주문메뉴', " +
-                           "o.order_time as '주문시간', o.order_status as '상태', o.total_amount as '주문금액', " +
-                           "p.payment_method as '결제수단' " +
-                           "FROM `Order` o " +
-                           "LEFT JOIN Payment p ON o.order_id = p.order_id " +
-                           "LEFT JOIN OrderItem oi ON o.order_id = oi.order_id " +
-                           "LEFT JOIN MenuSchedule ms ON oi.schedule_id = ms.schedule_id " +
-                           "LEFT JOIN Menu m ON ms.menu_id = m.menu_id " +
-                           "GROUP BY o.order_id, o.user_id, o.order_time, o.order_status, o.total_amount, p.payment_method " +
-                           "ORDER BY o.order_time DESC LIMIT 100";
+                    "GROUP_CONCAT(m.menu_name SEPARATOR ', ') as '주문메뉴', " +
+                    "o.order_time as '주문시간', o.order_status as '상태', o.total_amount as '주문금액', " +
+                    "p.payment_method as '결제수단' " +
+                    "FROM `Order` o " +
+                    "LEFT JOIN Payment p ON o.order_id = p.order_id " +
+                    "LEFT JOIN OrderItem oi ON o.order_id = oi.order_id " +
+                    "LEFT JOIN MenuSchedule ms ON oi.schedule_id = ms.schedule_id " +
+                    "LEFT JOIN Menu m ON ms.menu_id = m.menu_id " +
+                    "GROUP BY o.order_id, o.user_id, o.order_time, o.order_status, o.total_amount, p.payment_method " +
+                    "ORDER BY o.order_time DESC LIMIT 100";
             return dbManager.executeQuery(query);
         } catch (SQLException e) {
             return "Error: DB 오류 - " + e.getMessage();
@@ -452,7 +452,7 @@ public class AdminService {
 
             String dbRes = dbManager.executeQuery(updateQuery);
             if (dbRes.contains("Rows affected: 0")) return "Warning: 해당 학기 이후의 메뉴가 없거나, 가격 변동이 없습니다.";
-            
+
             return "SUCCESS: " + semester + " 학기부터 가격이 " + priceAdjustment + "원 만큼 조정되었습니다.";
 
         } catch (NumberFormatException e) {
@@ -461,16 +461,16 @@ public class AdminService {
             return "Error: DB 오류 - " + e.getMessage();
         }
     }
-    
+
     public String handleAllPaymentHistory(String data) {
         try {
             String query = "SELECT p.payment_id as '결제ID', p.order_id as '주문ID', " +
-                           "IFNULL(p.coupon_ownership_id, 'N/A') as '쿠폰ID', " +
-                           "p.payment_method as '결제수단', o.total_amount as '총액', " +
-                           "p.payment_amount as '결제액', p.payment_time as '결제일시', p.payment_status as '상태' " +
-                           "FROM Payment p " +
-                           "LEFT JOIN `Order` o ON p.order_id = o.order_id " +
-                           "ORDER BY p.payment_time DESC LIMIT 100";
+                    "IFNULL(p.coupon_ownership_id, 'N/A') as '쿠폰ID', " +
+                    "p.payment_method as '결제수단', o.total_amount as '총액', " +
+                    "p.payment_amount as '결제액', p.payment_time as '결제일시', p.payment_status as '상태' " +
+                    "FROM Payment p " +
+                    "LEFT JOIN `Order` o ON p.order_id = o.order_id " +
+                    "ORDER BY p.payment_time DESC LIMIT 100";
             return dbManager.executeQuery(query);
         } catch (SQLException e) {
             return "Error: DB 오류 - " + e.getMessage();
