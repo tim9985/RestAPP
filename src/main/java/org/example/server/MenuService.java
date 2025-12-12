@@ -11,15 +11,6 @@ public class MenuService {
         this.dbManager = dbManager;
     }
 
-    private String formatMealTime(String mealTime) {
-        if (mealTime == null) return mealTime;
-        switch (mealTime.toLowerCase()) {
-            case "breakfast": return "아침(07:00~09:00)";
-            case "lunch": return "점심(11:00~14:00)";
-            case "dinner": return "저녁(17:00~19:00)";
-            default: return mealTime;
-        }
-    }
 
     public String handleMenuList(String data) {
         try {
@@ -56,11 +47,19 @@ public class MenuService {
 
             String restaurantTypeLower = restaurantType.toLowerCase();
 
-            String timeColumn = "CASE " +
-                    "WHEN ms.meal_time = 'breakfast' THEN '아침(07:00~09:00)' " +
-                    "WHEN ms.meal_time = 'lunch' THEN '점심(11:00~14:00)' " +
-                    "WHEN ms.meal_time = 'dinner' THEN '저녁(17:00~19:00)' " +
-                    "ELSE ms.meal_time END as '시간'";
+            String timeColumn = "CONCAT(" +
+                    "    CASE ms.meal_time " +
+                    "        WHEN 'breakfast' THEN '아침' " +
+                    "        WHEN 'lunch' THEN '점심' " +
+                    "        WHEN 'dinner' THEN '저녁' " +
+                    "        ELSE ms.meal_time " +
+                    "    END, " +
+                    "    '(', " +
+                    "    TIME_FORMAT(oh.open_time, '%H:%i'), " +
+                    "    '~', " +
+                    "    TIME_FORMAT(oh.close_time, '%H:%i'), " +
+                    "    ')'" +
+                    ") AS '시간'";
 
             if ("student".equals(restaurantTypeLower) || "faculty".equals(restaurantTypeLower)) {
                 String menuNameColumn = "CONCAT(m.menu_name, '(', GROUP_CONCAT(mi.item_name ORDER BY mi.item_id SEPARATOR ', '), ')') as '메뉴명'";
@@ -70,6 +69,7 @@ public class MenuService {
                                 "%s, %s " +
                                 "FROM Restaurant r " +
                                 "JOIN MenuSchedule ms ON r.restaurant_id = ms.restaurant_id " +
+                                "JOIN OperatingHours oh ON ms.restaurant_id = oh.restaurant_id AND ms.meal_time = oh.meal_time " +
                                 "JOIN Menu m ON ms.menu_id = m.menu_id " +
                                 "JOIN MenuComposition mc ON m.menu_id = mc.menu_id " +
                                 "JOIN MenuItem mi ON mc.item_id = mi.item_id " +
@@ -82,7 +82,7 @@ public class MenuService {
                     queryBase += String.format("AND ms.meal_time = '%s' ", mealTime.toLowerCase());
                 }
 
-                queryBase += "GROUP BY ms.schedule_id, ms.serving_date, ms.meal_time, m.menu_name, p.base_price, p.student_price, p.professor_price";
+                queryBase += "GROUP BY ms.schedule_id, ms.serving_date, ms.meal_time, m.menu_name, p.base_price, p.student_price, p.professor_price, oh.open_time, oh.close_time";
                 queryBase += " ORDER BY ms.meal_time, m.menu_name";
 
                 String result = dbManager.executeQuery(queryBase);
@@ -95,6 +95,7 @@ public class MenuService {
                                 "m.menu_name as '메뉴명', %s " +
                                 "FROM Restaurant r " +
                                 "JOIN MenuSchedule ms ON r.restaurant_id = ms.restaurant_id " +
+                                "JOIN OperatingHours oh ON ms.restaurant_id = oh.restaurant_id AND ms.meal_time = oh.meal_time " +
                                 "JOIN Menu m ON ms.menu_id = m.menu_id " +
                                 "JOIN Price p ON m.menu_id = p.menu_id AND r.restaurant_id = p.restaurant_id " +
                                 "WHERE r.restaurant_type = '%s' AND ms.serving_date = '%s' AND ms.is_available = 1  ",

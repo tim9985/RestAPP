@@ -1,4 +1,3 @@
-// ▼▼▼▼▼▼▼▼▼▼ 이 메소드 전체를 복사해서 기존 handlePolicy 메소드를 대체하세요 ▼▼▼▼▼▼▼▼▼▼
 package org.example.server;
 
 import java.sql.SQLException;

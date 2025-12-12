@@ -9,8 +9,8 @@ import java.util.Set;
 
 public class ClientApp {
 
-    private static final String MIDDLE_SERVER_HOST = "172.30.95.179";
-    private static final int MIDDLE_SERVER_PORT = 6000;
+    private static final String MIDDLE_SERVER_HOST = "0.tcp.jp.ngrok.io";
+    private static final int MIDDLE_SERVER_PORT = 17362;
 
     private static Socket cliSocket = null;
     private static DataInputStream dis = null;
@@ -299,7 +299,6 @@ public class ClientApp {
             return new TlvPacket(Protocol.TYPE_GENERAL_REQ, String.format("COUPON_BUY TOKEN:%s POLICY:%s COUNT:%s", authToken, tempRestId, input));
         }
 
-
         else if (menuState >= 10) return handleAdminFlow(input);
 
         return null;
@@ -354,8 +353,12 @@ public class ClientApp {
 
         else if (menuState == 13) {
             switch(input) {
-                case "1": menuState = 130; return null;
-                case "2": menuState = 132; return null;
+                case "1": menuState = 130; return null; // 기간별 조회
+                case "2": menuState = 132; return null; // 식당별 조회
+                case "3": menuState = 134; return null; // 🌟 시간대별 이용 현황
+                case "4": // 전체 주문 내역 (기존)
+                    menuState = 10;
+                    return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "SALES");
                 case "0": menuState = 10; return null;
             }
         }
@@ -366,13 +369,32 @@ public class ClientApp {
                 case "0": menuState = 13; return null;
             }
         }
-        else if (menuState == 131) { menuState = 10; return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "STATS_BY_MONTH|" + input); }
-        else if (menuState == 132) {
+        else if (menuState == 131) { // 월별 조회
+            menuState = 10;
+            return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "STATS_BY_MONTH|" + input);
+        }
+        else if (menuState == 132) { // 식당별 조회
             if (!input.matches("[1-3]")) { System.out.println("⚠️ 1~3 사이의 숫자를 입력하세요."); return null; }
             menuState = 10;
             return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "STATS_BY_RESTAURANT|" + input);
         }
-        else if (menuState == 133) { menuState = 10; return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "STATS_BY_SEMESTER|" + input); }
+        else if (menuState == 133) { // 학기별 조회
+            menuState = 10;
+            return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "STATS_BY_SEMESTER|" + input);
+        }
+        // 🌟 [추가] 시간대별 이용 현황 입력 흐름
+        else if (menuState == 134) { // 식당 선택
+            if (!input.matches("[1-3]")) { System.out.println("⚠️ 1~3 사이의 숫자를 입력하세요."); return null; }
+            tempRestId = input; // 식당 ID 임시 저장
+            menuState = 135;    // 날짜 입력 단계로
+            return null;
+        }
+        else if (menuState == 135) { // 날짜 입력 후 서버 요청
+            String date = input;
+            menuState = 10; // 완료 후 관리자 메인으로
+            return new TlvPacket(Protocol.TYPE_ADMIN_STATS_REQ, "STATS_BY_TIME_USAGE|" + tempRestId + "|" + date);
+        }
+        // ▲▲▲▲▲▲▲▲▲▲ 여기까지 교체 ▲▲▲▲▲▲▲▲▲▲
         // 2. 쿠폰 관리 메뉴 (72) - 신규 등록 or 목록 조회
         else if (menuState == 72) {
             switch(input) {
@@ -575,7 +597,35 @@ public class ClientApp {
 
         if (menuState >= 50 && menuState <= 58) {
             if(menuState==50) { tempRestId=input; menuState=51; return null; }
-            if(menuState==51) { tempMealTime=input.toLowerCase(); menuState=52; return null; }
+            // ▼▼▼▼▼▼▼▼▼▼ 이 if(menuState==51) 블록을 아래 코드로 교체하세요 ▼▼▼▼▼▼▼▼▼▼
+            if(menuState==51) {
+                String mealTime = input.toLowerCase();
+
+                // 🌟 [핵심 수정] 식당별 운영 시간 규칙을 클라이언트에서 직접 검증
+                boolean isValid = false;
+                if ("1".equals(tempRestId) && (mealTime.equals("breakfast") || mealTime.equals("lunch"))) {
+                    // 학생식당: 아침, 점심
+                    isValid = true;
+                } else if ("2".equals(tempRestId) && (mealTime.equals("lunch") || mealTime.equals("dinner"))) {
+                    // 교직원식당: 점심, 저녁
+                    isValid = true;
+                } else if ("3".equals(tempRestId) && (mealTime.equals("lunch") || mealTime.equals("dinner"))) {
+                    // 분식당: 점심, 저녁
+                    isValid = true;
+                }
+
+                if (!isValid) {
+                    System.out.println("❌ 오류: 해당 식당은 그 시간대에 운영하지 않습니다. 다시 입력해주세요.");
+                    // menuState를 51로 유지하여, 다음 루프에서 다시 시간대 입력을 받도록 함
+                    return null;
+                }
+
+                // 검증을 통과한 경우에만 다음 단계로 진행
+                tempMealTime = mealTime;
+                menuState = 52;
+                return null;
+            }
+            // ▲▲▲▲▲▲▲▲▲▲ 여기까지 교체 ▲▲▲▲▲▲▲▲▲▲
             if(menuState==52) { tempDate=input; menuState=53; return null; }
             if(menuState==53) { tempMenuName=input; menuState=54; return null; }
             if(menuState==54) { tempBasePrice=input; menuState=55; return null; }
@@ -653,10 +703,10 @@ public class ClientApp {
                 if (msg.contains("SUCCESS")) {
                     System.out.println("🧾 [주문생성] 주문번호: " + msg.split("ORDER_ID:")[1].split("\\s+")[0]);
                     tempOrderId = msg.split("ORDER_ID:")[1].split("\\s+")[0];
-                    menuState = 4; 
+                    menuState = 4;
                 } else {
                     System.out.println("❌ " + msg);
-                    menuState = 0; 
+                    menuState = 0;
                 }
                 break;
 
@@ -667,7 +717,7 @@ public class ClientApp {
                 } else {
                     System.out.println("\n" + msg);
                     if (res.type == Protocol.TYPE_PAYMENT_RES) {
-                        menuState = 0; 
+                        menuState = 0;
                         tempOrderId = null;
                         tempPayMethod = null;
                     }else if (msg.contains("COUPON_PURCHASE_SUCCESS")) {
@@ -680,14 +730,21 @@ public class ClientApp {
                 System.out.println("❌ 오류: " + msg);
                 if (menuState == 4 || menuState == 5) {
                     System.out.println("🔄 결제 방법을 다시 선택해주세요.");
-                    menuState = 4; 
+                    menuState = 4;
                     tempPayMethod = null;
                 } else if (menuState == 61 || menuState == 62) { // 🌟 쿠폰 구매 중 오류 (잘못된 ID 등)
                     System.out.println("🔄 쿠폰 메뉴로 돌아갑니다.");
                     menuState = 6;
                 }
+                // 🌟 [수정] 메뉴 등록 중 시간대 오류 발생 시, 다시 시간대 입력 단계(51)로 유지
+                else if (menuState == 52) { // 51에서 입력을 마치고 52로 넘어갔는데 에러가 온 경우
+                    System.out.println("🔄 올바른 시간대를 다시 입력해주세요.");
+                    menuState = 51; // 시간대 입력 단계로 되돌림
+                    // tempMealTime 등 잘못 입력된 임시 변수 초기화는 필요하다면 여기서 수행
+                }
+                // 관리자 메뉴 등록/수정 중 그 외 오류일 경우
                 else if (menuState >= 50 || menuState >= 80 || menuState == 800) {
-                    menuState = 11; 
+                    menuState = 11; // 메뉴 관리 메뉴로 복귀
                 }
                 else {
                     menuState = 0;

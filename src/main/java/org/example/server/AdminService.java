@@ -69,7 +69,15 @@ public class  AdminService {
                     String mName = escapeSql(parts[4]);
                     String baseP = parts[5], stuP = parts[6], facP = parts[7], semester = parts[8];
                     String menuItemsStr = parts[9].trim();
-
+                    String checkQuery = String.format(
+                            "SELECT COUNT(*) FROM OperatingHours WHERE restaurant_id = %s AND meal_time = '%s'",
+                            rId, escapeSql(time)
+                    );
+                    String checkResult = dbManager.executeQuery(checkQuery);
+                    // 쿼리 결과의 두 번째 줄(실제 값)이 "0"이면 운영하지 않는 시간대임
+                    if (checkResult != null && checkResult.trim().split("\n").length > 1 && "0".equals(checkResult.trim().split("\n")[1].trim())) {
+                        return "Error: 해당 식당은 그 시간대에 운영하지 않습니다.";
+                    }
                     int menuId = dbManager.executeInsertAndGetId(String.format(
                             "INSERT INTO Menu (menu_name, created_at) VALUES ('%s', NOW())", mName));
                     if (menuId == -1) return "Error: 메뉴 생성 실패";
@@ -102,7 +110,14 @@ public class  AdminService {
                     String updName = escapeSql(parts[5]);
                     String updBaseP = parts[6], updStuP = parts[7], updFacP = parts[8], updSemester = parts[9];
                     String updMenuItemsStr = parts[10].trim();
-
+                    String checkUpdateQuery = String.format(
+                            "SELECT COUNT(*) FROM OperatingHours WHERE restaurant_id = %s AND meal_time = '%s'",
+                            updRestId, escapeSql(updTime)
+                    );
+                    String checkUpdateResult = dbManager.executeQuery(checkUpdateQuery);
+                    if (checkUpdateResult != null && checkUpdateResult.trim().split("\n").length > 1 && "0".equals(checkUpdateResult.trim().split("\n")[1].trim())) {
+                        return "Error: 해당 식당은 그 시간대에 운영하지 않습니다.";
+                    }
                     dbRes = dbManager.executeQuery(String.format("UPDATE Menu SET menu_name = '%s' WHERE menu_id = %s", updName, updMenuId));
                     if (dbRes.contains("Rows affected: 0")) return "Error: 존재하지 않는 메뉴 ID입니다 (" + updMenuId + ")";
 
@@ -164,9 +179,31 @@ public class  AdminService {
                     return "SUCCESS: 날짜 수정 완료";
 
                 case "UPDATE_TIME":
-                    if (parts.length < 3) return "Error: 데이터 부족";
-                    dbRes = dbManager.executeQuery(String.format("UPDATE MenuSchedule SET meal_time='%s' WHERE menu_id=%s", parts[2], parts[1]));
+                    if (parts.length < 3) return "Error: 데이터 부족 (메뉴ID와 시간대 필요)";
+                    String menuIdToUpdateTime = parts[1];
+                    String newMealTime = parts[2].toLowerCase();
+
+                    // 1. 🌟 [핵심] 먼저, 이 메뉴가 어느 식당에 속해있는지 조회합니다.
+                    String restIdResult = dbManager.executeQuery(String.format("SELECT restaurant_id FROM MenuSchedule WHERE menu_id = %s LIMIT 1", menuIdToUpdateTime));
+                    if (restIdResult == null || restIdResult.trim().isEmpty() || restIdResult.split("\n").length < 2) {
+                        return "Error: 해당 메뉴의 식당 정보를 찾을 수 없습니다.";
+                    }
+                    String restaurantId = restIdResult.trim().split("\n")[1].trim();
+
+                    // 2. 🌟 [수정] OperatingHours 테이블을 조회하여 운영 시간 검증
+                    String checkTimeQuery = String.format(
+                            "SELECT COUNT(*) FROM OperatingHours WHERE restaurant_id = %s AND meal_time = '%s'",
+                            restaurantId, escapeSql(newMealTime)
+                    );
+                    String checkTimeResult = dbManager.executeQuery(checkTimeQuery);
+                    if (checkTimeResult != null && checkTimeResult.trim().split("\n").length > 1 && "0".equals(checkTimeResult.trim().split("\n")[1].trim())) {
+                        return "Error: 해당 식당은 그 시간대에 운영하지 않습니다.";
+                    }
+
+                    // 3. 검증 통과 후 업데이트
+                    dbRes = dbManager.executeQuery(String.format("UPDATE MenuSchedule SET meal_time='%s' WHERE menu_id=%s", newMealTime, menuIdToUpdateTime));
                     if (dbRes.contains("Rows affected: 0")) return "Error: 스케줄 정보가 없거나 ID가 잘못되었습니다.";
+
                     return "SUCCESS: 시간대 수정 완료";
 
                 case "UPLOAD":
@@ -347,9 +384,58 @@ public class  AdminService {
                     title = "===== " + getRestaurantNameById(parts[1]) + " 매출 현황 =====";
                     filterCondition = "AND o.restaurant_id = " + escapeSql(parts[1]);
                     break;
+                case "STATS_BY_TIME_USAGE":
+                    if (parts.length < 3) return "Error: 식당 ID와 날짜(YYYY-MM-DD)가 모두 필요합니다.";
+                    String restaurantId = escapeSql(parts[1]);
+                    String date = escapeSql(parts[2]);
+                    title = String.format("===== %s %s 시간대별 이용 현황 =====", getRestaurantNameById(restaurantId), date);
+
+                    // 🌟 [핵심] OperatingHours를 기준으로 LEFT JOIN하여 주문이 없는 시간대도 '0'으로 표시
+                    String query = String.format(
+                            "SELECT " +
+                                    "    CASE oh.meal_time " +
+                                    "        WHEN 'breakfast' THEN '아침' " +
+                                    "        WHEN 'lunch' THEN '점심' " +
+                                    "        WHEN 'dinner' THEN '저녁' " +
+                                    "        ELSE oh.meal_time " +
+                                    "    END AS '시간대', " +
+                                    "    IFNULL(stats.unique_users, 0) AS '이용자 수', " +
+                                    "    IFNULL(stats.total_orders, 0) AS '총 주문 건수' " +
+                                    "FROM " +
+                                    "    OperatingHours oh " +
+                                    "LEFT JOIN ( " +
+                                    "    SELECT " +
+                                    "        ms.meal_time, " +
+                                    "        COUNT(DISTINCT o.user_id) AS unique_users, " +
+                                    "        COUNT(o.order_id) AS total_orders " +
+                                    "    FROM `Order` o " +
+                                    "    JOIN OrderItem oi ON o.order_id = oi.order_id " +
+                                    "    JOIN MenuSchedule ms ON oi.schedule_id = ms.schedule_id " +
+                                    "    WHERE o.restaurant_id = %s " +
+                                    "      AND DATE(o.order_time) = '%s' " +
+                                    "      AND o.order_status = 'completed' " +
+                                    "    GROUP BY ms.meal_time " +
+                                    ") AS stats ON oh.meal_time = stats.meal_time " +
+                                    "WHERE " +
+                                    "    oh.restaurant_id = %s " +
+                                    "ORDER BY " +
+                                    "    FIELD(oh.meal_time, 'breakfast', 'lunch', 'dinner')",
+                            restaurantId, date, restaurantId
+                    );
+
+                    // 이 경우는 총액 계산이 없으므로, 바로 결과를 반환합니다.
+                    String usageResult = dbManager.executeQuery(query);
+                    if (usageResult == null || usageResult.trim().isEmpty() || usageResult.split("\n").length <= 1) {
+                        return title + "\n\n해당 조건의 이용 현황 데이터가 없습니다.";
+                    }
+                    return title + "\n\n" + usageResult;
+                // ▲▲▲▲▲▲▲▲▲▲ 여기까지 추가 ▲▲▲▲▲▲▲▲▲▲
+
                 default:
                     if ("SALES".equalsIgnoreCase(data.trim())) return dbManager.executeQuery("SELECT * FROM `Order` WHERE order_status='completed' LIMIT 20");
                     return "Error: 알 수 없는 리포트 타입입니다.";
+
+
             }
 
             String query = String.format(

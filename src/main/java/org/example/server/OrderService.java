@@ -46,8 +46,10 @@ public class OrderService {
                     "SELECT COALESCE(%s, p.base_price) as unit_price, ms.restaurant_id " +
                             "FROM MenuSchedule ms " +
                             "JOIN Price p ON ms.menu_id = p.menu_id AND ms.restaurant_id = p.restaurant_id " +
-                            "WHERE ms.schedule_id = %s " +
-                            "AND ms.serving_date = CURDATE() AND ms.is_available = 1", // 오늘 날짜 검증
+                            // ▼▼▼▼▼▼▼▼▼▼ 이 JOIN 구문을 추가하세요 ▼▼▼▼▼▼▼▼▼▼
+                            "JOIN OperatingHours oh ON ms.restaurant_id = oh.restaurant_id AND ms.meal_time = oh.meal_time " +
+                            // ▲▲▲▲▲▲▲▲▲▲ 여기까지 추가 ▲▲▲▲▲▲▲▲▲▲
+                            "WHERE ms.schedule_id = %s AND ms.serving_date = CURDATE() AND ms.is_available = 1",
                     targetPriceCol, scheduleId);
 
             String checkResult = dbManager.executeQuery(checkQuery);
@@ -183,7 +185,7 @@ public class OrderService {
         String query = String.format(
                 "SELECT uc.quantity, cp.coupon_price " +
                         "FROM UserCoupon uc JOIN CouponPolicy cp ON uc.policy_id = cp.policy_id " +
-                        "WHERE uc.coupon_ownership_id = %s AND uc.user_id = %s",
+                        "WHERE uc.coupon_ownership_id = %s AND uc.user_id = %s AND uc.check_valid = 1 AND uc.expire_date >= CURDATE()",
                 couponId, userId);
 
         String[] result = dbManager.executeQuery(query).trim().split("\n");
@@ -231,7 +233,7 @@ public class OrderService {
         String query = String.format(
                 "SELECT uc.quantity, cp.coupon_price " +
                         "FROM UserCoupon uc JOIN CouponPolicy cp ON uc.policy_id = cp.policy_id " +
-                        "WHERE uc.coupon_ownership_id = %s AND uc.user_id = %s",
+                        "WHERE uc.coupon_ownership_id = %s AND uc.user_id = %s AND uc.check_valid = 1 AND uc.expire_date >= CURDATE()",
                 couponId, userId);
 
         String[] result = dbManager.executeQuery(query).trim().split("\n");
@@ -252,14 +254,15 @@ public class OrderService {
 
         // 5. 기록
         if (cardAmount <= 0) {
-            // 쿠폰 금액이 주문 금액보다 크거나 같을 경우, 쿠폰으로 전액 결제
+            // 쿠폰 금액이 주문 금액보다 크거나 같을 경우, 쿠폰으로 전액 결제 (추가 결제액 0)
+            // 🌟 [수정] payment_method를 'coupon'으로 명시하고, additional_charge를 0으로 기록
             dbManager.executeInsertAndGetId(String.format(
-                    "INSERT INTO Payment (order_id, coupon_ownership_id, payment_method, payment_amount, payment_time, payment_status) " +
-                            "VALUES (%s, %s, 'coupon', %.2f, NOW(), 'completed')",
+                    "INSERT INTO Payment (order_id, coupon_ownership_id, payment_method, payment_amount, additional_charge, payment_time, payment_status) " +
+                            "VALUES (%s, %s, 'coupon', %.2f, 0, NOW(), 'completed')",
                     orderId, couponId, orderAmount));
-             dbManager.executeQuery("UPDATE `Order` SET order_status='completed' WHERE order_id=" + orderId);
+            dbManager.executeQuery("UPDATE `Order` SET order_status='completed' WHERE order_id=" + orderId);
             return String.format("PAYMENT_COMPLETE 쿠폰 1장으로 전액 결제 완료 (잔여: %d장)", sheetCount - 1);
-        } else {
+        }  else {
             // 복합 결제
             dbManager.executeInsertAndGetId(String.format(
                     "INSERT INTO Payment (order_id, coupon_ownership_id, payment_method, payment_amount, additional_charge, payment_time, payment_status) " +
@@ -277,23 +280,70 @@ public class OrderService {
         String orderId = params.get("ORDER");
         if (orderId == null) return "Error: ORDER ID 필요";
 
+        // 🌟 [수정] 복합 결제 시 추가 결제액(additional_charge)을 '비고'로 보여주는 쿼리
         String query = String.format(
-                "SELECT o.order_status, o.total_amount, p.payment_status, p.payment_method, p.payment_amount " +
-                        "FROM `Order` o LEFT JOIN Payment p ON o.order_id = p.order_id " +
-                        "WHERE o.order_id = '%s'", orderId);
+                "SELECT " +
+                        "    o.order_status as '주문상태', " +
+                        "    CASE p.payment_method " +
+                        "        WHEN 'card' THEN '카드' " +
+                        "        WHEN 'coupon' THEN '쿠폰' " +
+                        "        WHEN 'mixed' THEN '복합(쿠폰+카드)' " +
+                        "        ELSE '미결제' " +
+                        "    END as '결제수단', " +
+                        "    CONCAT(FORMAT(o.total_amount, 0), '원') as '총 주문금액', " +
+                        "    CASE " +
+                        "        WHEN p.payment_method = 'mixed' THEN CONCAT('(카드 추가결제: ', FORMAT(p.additional_charge, 0), '원)') " +
+                        "        ELSE '' " +
+                        "    END as '비고', " +
+                        "    p.payment_time as '결제일시' " +
+                        "FROM `Order` o " +
+                        "LEFT JOIN Payment p ON o.order_id = p.order_id " +
+                        "WHERE o.order_id = %s", orderId);
 
         String result = dbManager.executeQuery(query);
-        return (result == null || result.trim().isEmpty()) ? "안내: 주문 내역 없음" : "[주문 상세 정보]\n" + result;
+        if (result == null || result.trim().isEmpty() || result.split("\n").length <= 1) {
+            return "안내: 해당 주문 ID의 내역을 찾을 수 없습니다.";
+        }
+        return "[결제 상세 정보]\n" + result;
     }
 
     // ============================================================
     // 3. 기록 조회
     // ============================================================
-    public String handleOrderHistory(String userId) {
+    // ▼▼▼▼▼▼▼▼▼▼ 이 메소드 전체를 아래 코드로 교체하세요 ▼▼▼▼▼▼▼▼▼▼
+    public String handleOrderHistory(String data) {
         try {
-            if(userId.contains("TOKEN")) userId = ServiceUtils.parseData(userId).get("TOKEN").split("-")[2];
-            return dbManager.executeQuery(
-                    "SELECT * FROM `Order` WHERE user_id=" + userId + " ORDER BY order_time DESC LIMIT 10");
+            String userId = "";
+            if(data.contains("TOKEN")) {
+                userId = ServiceUtils.parseData(data).get("TOKEN").split("-")[2];
+            } else {
+                // 토큰이 없는 비정상적인 경우를 대비
+                return "Error: 사용자 정보를 확인할 수 없습니다.";
+            }
+
+            // 🌟 [수정] 컬럼명을 한글로 바꾸고, 식당 이름과 주문 상태를 보기 좋게 표시하는 쿼리
+            String query = String.format(
+                    "SELECT " +
+                            "    o.order_id AS '주문번호', " +
+                            "    r.restaurant_name AS '식당', " +
+                            "    o.order_time AS '주문일시', " +
+                            "    CONCAT(FORMAT(o.total_amount, 0), '원') AS '총 금액', " +
+                            "    CASE o.order_status " +
+                            "        WHEN 'pending' THEN '결제대기' " +
+                            "        WHEN 'completed' THEN '완료' " +
+                            "        WHEN 'cancelled' THEN '취소' " +
+                            "    END AS '주문상태' " +
+                            "FROM `Order` o " +
+                            "JOIN Restaurant r ON o.restaurant_id = r.restaurant_id " +
+                            "WHERE o.user_id = %s " +
+                            "ORDER BY o.order_time DESC LIMIT 10", userId);
+
+            String result = dbManager.executeQuery(query);
+            if (result == null || result.trim().isEmpty() || result.split("\n").length <= 1) {
+                return "[전체 주문 내역]\n\n주문 내역이 없습니다.";
+            }
+            return "[전체 주문 내역]\n" + result;
+
         } catch (Exception e) {
             return "Error: " + e.getMessage();
         }
@@ -302,8 +352,27 @@ public class OrderService {
     public String handlePaymentHistory(String userId) {
         try {
             if(userId.contains("TOKEN")) userId = ServiceUtils.parseData(userId).get("TOKEN").split("-")[2];
-            return dbManager.executeQuery(
-                    "SELECT * FROM Payment p JOIN `Order` o ON p.order_id=o.order_id WHERE o.user_id=" + userId);
+
+            // 🌟 [수정] 복합 결제 시 추가 결제액을 함께 보여주는 쿼리
+            String query = String.format(
+                    "SELECT " +
+                            "    p.payment_time as '결제일시', " +
+                            "    CASE p.payment_method " +
+                            "        WHEN 'card' THEN '카드' " +
+                            "        WHEN 'coupon' THEN '쿠폰' " +
+                            "        WHEN 'mixed' THEN '복합(쿠폰+카드)' " +
+                            "    END as '결제수단', " +
+                            "    CONCAT(FORMAT(p.payment_amount, 0), '원') as '결제금액', " +
+                            "    CASE " +
+                            "        WHEN p.payment_method = 'mixed' THEN CONCAT('(카드 추가결제: ', FORMAT(p.additional_charge, 0), '원)') " +
+                            "        ELSE '' " +
+                            "    END as '비고' " +
+                            "FROM Payment p " +
+                            "JOIN `Order` o ON p.order_id = o.order_id " +
+                            "WHERE o.user_id = %s " +
+                            "ORDER BY p.payment_time DESC LIMIT 10", userId);
+
+            return dbManager.executeQuery(query);
         } catch (Exception e) {
             return "Error: " + e.getMessage();
         }

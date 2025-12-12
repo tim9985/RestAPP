@@ -1,0 +1,6 @@
+server:
+  host: 0.tcp.jp.ngrok.io
+  port: 17687
+
+downloads:
+  image-path: "Desktop"
